@@ -27,7 +27,7 @@ workflow snm3C {
         Int batch_number = 6
     }
     #docker images
-    String m3c_yap_hisat_docker = "m3c-yap-hisat:2.5"
+    String m3c_yap_hisat_docker = "m3c-yap-hisat:2.6"
     # Determine docker prefix based on cloud provider
     String gcr_docker_prefix = "us.gcr.io/broad-gotc-prod/"
     String acr_docker_prefix = "dsppipelinedev.azurecr.io/"
@@ -756,7 +756,7 @@ task Merge_sort_analyze {
         String cromwell_root_dir
         String cloud_provider
 
-        #input for czip bam_to_cz
+        #input for bam_to_cz
         File genome_fa
         String genome_base = basename(genome_fa)
         Int num_upstr_bases
@@ -868,24 +868,19 @@ task Merge_sort_analyze {
             reference_fasta="$WORKING_DIR/reference/~{genome_base}"
         fi
 
-        # --mode full stores the same columns as ALLC (pos,strand,context,mc,cov),
+        # mode="full" stores the same columns as ALLC (pos,strand,context,mc,cov),
         # needs no reference .cz, and converts back to ALLC losslessly.
-        # NOTE: cytozip's --convert_bam_strandness takes a BOOL rather than being a
-        # bare flag like the allcools one, and already defaults to True, so it is
-        # deliberately not passed.
+        # Called as a Python function rather than through the czip CLI, on Wubin
+        # Ding's recommendation: it avoids a fresh interpreter start per cell and
+        # produces byte-identical output.
+        # NOTE: convert_bam_strandness already defaults to True, which is what
+        # hisat-3n data needs, so it is deliberately not passed.
         start=$(date +%s)
-        echo "Call czip bam_to_cz from deduped.bams"
-        czip bam_to_cz \
-        -I ~{cromwell_root_dir}/output_bams/${name}.bam \
-        -g $reference_fasta \
-        -O "${sample_id}.cz" \
-        --mode full \
-        --num_upstr_bases ~{num_upstr_bases} \
-        --num_downstr_bases ~{num_downstr_bases} \
-        --save_count_df
+        echo "Call bam_to_cz from deduped.bams"
+        python3 -c 'from cytozip import bam_to_cz;bam_to_cz(bam_path="~{cromwell_root_dir}/output_bams/'"${name}"'.bam",genome="'"$reference_fasta"'",output="'"$sample_id"'.cz",mode="full",num_upstr_bases=~{num_upstr_bases},num_downstr_bases=~{num_downstr_bases},save_count_df=True)'
         end=$(date +%s)
         elapsed=$((end - start))
-        echo "Elapsed time to czip bam_to_cz $elapsed seconds"
+        echo "Elapsed time to bam_to_cz $elapsed seconds"
 
         echo "Remove some bams"
         rm ${sample_id}.hisat3n_dna.all_reads.bam
@@ -940,7 +935,7 @@ task Merge_sort_analyze {
       tar -cf - ~{cromwell_root_dir}/output_bams/*.matrix.txt | pigz > ~{plate_id}.dedup_unique_bam_and_index_unique_bam_stats.tar.gz
       tar -cf - *.hisat3n_dna.all_reads.name_sort.bam | pigz > ~{plate_id}.hisat3n_dna.all_reads.name_sort.tar.gz
 
-      # tar deduped bams + indices (input to czip bam_to_cz)
+      # tar deduped bams + indices (input to bam_to_cz)
       (cd ~{cromwell_root_dir}/output_bams && tar -cf - *.deduped.bam *.deduped.bam.bai) | pigz > ~{plate_id}.hisat3n_dna.all_reads.deduped_bams.tar.gz
 
       # tar outputs of call_chromatin_contacts
@@ -948,7 +943,7 @@ task Merge_sort_analyze {
       tar -cf - *.hisat3n_dna.all_reads.dedup_contacts.tsv.gz | pigz > ~{plate_id}.hisat3n_dna.all_reads.dedup_contacts.tar.gz
       tar -cf - *.hisat3n_dna.all_reads.contact_stats.csv | pigz > ~{plate_id}.chromatin_contact_stats.tar.gz
 
-      # tar outputs of allcools
+      # tar outputs of bam_to_cz
       tar -cf - *.cz | pigz > ~{plate_id}.cz.tar.gz
       tar -cf -  *.cz.count.csv | pigz > ~{plate_id}.cz.count.tar.gz
     >>>
