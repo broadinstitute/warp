@@ -118,7 +118,7 @@ workflow Optimus {
   String empty_drops_docker = "empty-drops@sha256:1fb1ed150ca891247cb326f502d8136fd127caf7ca1a86eb674b8d3b75bc1c3a"
   String star_docker = "star:1.0.1-2.7.11a-1692706072"
   # TODO: testing tag for the h5ad metadata changes; replace with the official warp-tools release before merge
-  String warp_tools_docker = "warp-tools:2.7.1-multiom-metadata-20261001-132326"
+  String warp_tools_docker = "warp-tools:2.8.0"
   String star_merge_docker = "star-merge-npz:1.3.0"
   String samtools_star = "samtools-star:1.0.0-1.11-2.7.11a-1731516196"
   String samtools_star_python = "samtools-star-python:1.0.0"

@@ -111,7 +111,7 @@ task CompareScanviH5ad {
     Boolean check_label_distribution = true
     # The test file must record this id in uns['scanvi_input_id'], plus its input file, model and levels
     String expected_input_id
-    String docker = "us.gcr.io/broad-gotc-prod/warp-tools:2.7.1"
+    String docker = "us.gcr.io/broad-gotc-prod/warp-tools:2.8.0"
     Int disk_size_gb = ceil(size(truth_h5ad, "GiB") + size(test_h5ad, "GiB")) + 50
     Int memory_gb = 16
   }
