@@ -1,3 +1,8 @@
+# 2.1.3
+2026-12-01 (Date of Last Commit)
+
+* Use predefined machine types with WDL-implemented retry for Phase task
+
 # 2.1.2
 2026-10-27 (Date of Last Commit)
 

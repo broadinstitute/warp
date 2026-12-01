@@ -5,8 +5,8 @@ import "../../../../tasks/wdl/Glimpse2LowPassImputationTasks.wdl" as Glimpse2Low
 import "./LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl" as MultilevelMerge
 
 workflow Glimpse2LowPassImputation {
-    String pipeline_version = "2.1.2"
-    String batch_pipeline_version = "1.1.2"
+    String pipeline_version = "2.1.3"
+    String batch_pipeline_version = "1.1.3"
     String multilevel_merge_pipeline_version = "1.0.0"
     String quota_consumed_version = "1.0.2"
     String input_qc_version = "1.1.2"
@@ -48,6 +48,12 @@ workflow Glimpse2LowPassImputation {
 
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
+
+        # Predefined machine types for the glimpse phase task, as (mem_gb, machine_type) tiers, and WDL-level
+        # retry-on-OOM settings. Defaults are defined in Glimpse2LowPassImputationBatch.
+        Array[MachineTier]? glimpse_phase_machine_tiers
+        Int? glimpse_phase_oom_retry_tier_step
+        Array[Int]? glimpse_phase_allowed_return_codes
 
         # Multilevel Paste Configuration
         Array[Int] merge_batch_sizes = [100]        # adjust or add levels if needed
@@ -93,6 +99,9 @@ workflow Glimpse2LowPassImputation {
                 call_indels = call_indels,
                 calling_batch_size = calling_batch_size,
                 glimpse_phase_cpu_override = glimpse_phase_cpu_override,
+                glimpse_phase_machine_tiers = glimpse_phase_machine_tiers,
+                glimpse_phase_oom_retry_tier_step = glimpse_phase_oom_retry_tier_step,
+                glimpse_phase_allowed_return_codes = glimpse_phase_allowed_return_codes,
                 gatk_docker = gatk_docker,
                 glimpse_docker = glimpse_docker
         }
