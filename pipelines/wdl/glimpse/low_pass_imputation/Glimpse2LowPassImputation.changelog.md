@@ -1,3 +1,9 @@
+# 2.2.0
+2026-12-08 (Date of Last Commit)
+
+### Breaking changes
+* Use predefined machine types with WDL-implemented retry for Phase task specified by VM tier input
+
 # 2.1.3
 2026-12-02 (Date of Last Commit)
 
