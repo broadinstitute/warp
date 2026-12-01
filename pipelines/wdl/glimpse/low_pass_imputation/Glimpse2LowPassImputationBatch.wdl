@@ -408,7 +408,7 @@ task BcftoolsMpileup {
     Int disk_size_gb = ceil(2.5*size(crams, "GiB") + size(fasta, "GiB") + size(sites_vcf, "GiB")) + 10
 
     command <<<
-        set -euxo pipefail
+        set -xeuo pipefail
 
         bcftools mpileup -f ~{fasta} ~{if !call_indels then "-I" else ""} --seed ~{seed} -E -a 'FORMAT/DP,FORMAT/AD' -T ~{sites_vcf} -Ob -o mpileup.bcf.gz ~{sep=" " crams}
         bcftools index mpileup.bcf.gz
@@ -447,7 +447,7 @@ task BcftoolsCall {
     Int disk_size_gb = ceil(3*size(mpileup_bcf, "GiB") + size(sites_table, "GiB")) + 10
 
     command <<<
-        set -euxo pipefail
+        set -xeuo pipefail
 
         bcftools call -Am -C alleles -T ~{sites_table} -Oz ~{mpileup_bcf} -o calls.bcf.gz
         bcftools index calls.bcf.gz
@@ -483,7 +483,7 @@ task BcftoolsNorm {
     Int disk_size_gb = ceil(2*size(calls_bcf, "GiB")) + 10
 
     command <<<
-        set -euxo pipefail
+        set -xeuo pipefail
 
 
         bcftools norm -m -both -Oz -o normalized.vcf.gz ~{calls_bcf}
@@ -619,7 +619,8 @@ task GlimpsePhase {
         File? checkpoint_from_previous_attempt
         Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 10)
         Int preemptible = 30
-        Int max_retries = 3
+        # retries after a failure that is not a preemption; kept low because an OOM retried on the same machine rarely succeeds
+        Int max_retries = 1
         String docker
     }
 
@@ -723,7 +724,7 @@ task GlimpseLigate {
     }
 
     command <<<
-        set -euxo pipefail
+        set -xeuo pipefail
 
         NPROC=$(nproc)
         echo "nproc reported ${NPROC} CPUs, using that number as the threads argument for GLIMPSE."
