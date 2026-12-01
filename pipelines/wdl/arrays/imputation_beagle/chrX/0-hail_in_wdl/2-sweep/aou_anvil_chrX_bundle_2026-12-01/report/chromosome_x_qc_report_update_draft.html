@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Chromosome X Reference Panel: Filter Redesign &amp; Evaluation</title>
+    <style>
+        @page {
+            size: letter;
+            margin: 0.6in 0.65in 0.72in 0.65in;
+            @bottom-left {
+                content: "Chromosome X Reference Panel: Filter Redesign & Evaluation (draft)";
+                font-family: 'Liberation Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                font-size: 8.5pt;
+                color: #64748b;
+                border-top: 1px solid #e2e8f0;
+                padding-top: 6pt;
+                width: 100%;
+            }
+            @bottom-right {
+                content: "Page " counter(page) " of " counter(pages);
+                font-family: 'Liberation Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+                font-size: 8.5pt;
+                font-weight: 600;
+                color: #475569;
+                border-top: 1px solid #e2e8f0;
+                padding-top: 6pt;
+            }
+        }
+
+        @page :first {
+            margin-top: 0.5in;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        body {
+            font-family: 'Liberation Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            font-size: 10pt;
+            line-height: 1.5;
+            color: #1e293b;
+            margin: 0;
+            padding: 0;
+        }
+
+        /* Title Header Block */
+        .report-header {
+            border-top: 4px solid #1e3a5f;
+            border-bottom: 1.5px solid #cbd5e1;
+            background-color: #f8fafc;
+            padding: 16px 20px;
+            margin-bottom: 18px;
+        }
+
+        .report-header h1 {
+            font-size: 17.5pt;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.25;
+            margin: 0 0 6px 0;
+            letter-spacing: -0.01em;
+        }
+
+        .report-subtitle {
+            font-size: 10.5pt;
+            font-weight: 500;
+            color: #334155;
+            margin: 0 0 12px 0;
+        }
+
+        .meta-grid {
+            display: table;
+            width: 100%;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 10px;
+            font-size: 9pt;
+            color: #334155;
+        }
+
+        .meta-row {
+            display: table-row;
+        }
+
+        .meta-cell {
+            display: table-cell;
+            padding-right: 16px;
+            vertical-align: top;
+        }
+
+        .meta-label {
+            font-weight: 700;
+            color: #1e3a5f;
+            text-transform: uppercase;
+            font-size: 7.8pt;
+            letter-spacing: 0.04em;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        /* Section Headings */
+        h2 {
+            font-size: 13pt;
+            font-weight: 700;
+            color: #1e3a5f;
+            border-bottom: 1.5px solid #1e3a5f;
+            padding-bottom: 4px;
+            margin: 22px 0 10px 0;
+            break-after: avoid;
+            page-break-after: avoid;
+        }
+
+        h3.table-title {
+            font-size: 9.8pt;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 14px 0 6px 0;
+            break-after: avoid;
+            page-break-after: avoid;
+        }
+
+        p {
+            margin: 0 0 10px 0;
+            text-align: left;
+        }
+
+        code {
+            font-family: 'Liberation Mono', 'Fira Code', Consolas, monospace;
+            font-size: 8.8pt;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            padding: 1px 4px;
+            border-radius: 3px;
+            border: 1px solid #e2e8f0;
+        }
+
+        /* Note & Finding Callout Blocks */
+        .note-banner {
+            background-color: #eff6ff;
+            border-left: 3.5px solid #2563eb;
+            padding: 9px 13px;
+            margin: 10px 0 12px 0;
+            font-size: 9.5pt;
+            color: #1e3a8a;
+            border-radius: 0 4px 4px 0;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .finding-list {
+            list-style: none;
+            padding: 0;
+            margin: 10px 0 14px 0;
+        }
+
+        .finding-list li {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-left: 3.5px solid #1e3a5f;
+            padding: 9px 13px;
+            margin-bottom: 9px;
+            border-radius: 0 4px 4px 0;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .finding-list li strong.item-lead {
+            color: #0f172a;
+        }
+
+        /* Tables */
+        table.data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0 0 16px 0;
+            font-size: 8.7pt;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        table.data-table thead th {
+            background-color: #1e3a5f;
+            color: #ffffff;
+            font-weight: 600;
+            text-align: left;
+            padding: 6px 8px;
+            border: 1px solid #1e3a5f;
+            line-height: 1.3;
+        }
+
+        table.data-table tbody td {
+            padding: 5.5px 8px;
+            border: 1px solid #cbd5e1;
+            vertical-align: top;
+            line-height: 1.35;
+        }
+
+        table.data-table tbody tr:nth-child(even) {
+            background-color: #f8fafc;
+        }
+
+        table.data-table tbody tr.recommended-row {
+            background-color: #eff6ff;
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        table.data-table tbody tr.recommended-row td {
+            border-top: 1.5px solid #3b82f6;
+            border-bottom: 1.5px solid #3b82f6;
+        }
+
+        .num {
+            white-space: nowrap;
+        }
+
+        .gain-pos {
+            font-weight: 700;
+            color: #15803d;
+        }
+
+        /* Figures */
+        .figure-block {
+            border: 1px solid #cbd5e1;
+            background-color: #ffffff;
+            border-radius: 4px;
+            padding: 10px 12px;
+            margin: 14px 0 16px 0;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .figure-img-wrap {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .figure-img-wrap img {
+            max-width: 100%;
+            max-height: 5.3in;
+            width: auto;
+            height: auto;
+            display: inline-block;
+        }
+
+        .figure-caption {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 8px;
+            font-size: 8.9pt;
+            line-height: 1.42;
+            color: #334155;
+        }
+
+        .figure-caption-title {
+            font-weight: 700;
+            color: #0f172a;
+            margin-bottom: 4px;
+            font-size: 9.2pt;
+        }
+
+        .figure-caption ul {
+            margin: 4px 0 0 0;
+            padding-left: 16px;
+        }
+
+        .figure-caption li {
+            margin-bottom: 3px;
+        }
+
+        /* Caveats & Implementation Cards */
+        .caveat-list, .impl-list {
+            list-style: none;
+            padding: 0;
+            margin: 8px 0 14px 0;
+        }
+
+        .caveat-list li {
+            background-color: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 3.5px solid #d97706;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            border-radius: 0 4px 4px 0;
+            font-size: 9.5pt;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .impl-list li {
+            background-color: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-left: 3.5px solid #0f766e;
+            padding: 9px 13px;
+            margin-bottom: 9px;
+            border-radius: 0 4px 4px 0;
+            font-size: 9.5pt;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+    </style>
+</head>
+<body>
+
+<div class="report-header">
+    <h1>Chromosome X Reference Panel: Filter Redesign, Pipeline Optimization &amp; Evaluation</h1>
+    <div class="report-subtitle">Update to &ldquo;Evaluation of Chromosome X Quality Control &amp; Hardy-Weinberg Equilibrium Deviations&rdquo; &mdash; All of Us (AoU) and AnVIL</div>
+    <div class="meta-grid">
+        <div class="meta-row">
+            <div class="meta-cell">
+                <span class="meta-label">Cohorts</span>
+                AoU (N &asymp; 414,830) | AnVIL (N = 100,749)
+            </div>
+            <div class="meta-cell">
+                <span class="meta-label">Benchmark</span>
+                50 AoU long-read samples (23 XX, 27 XY)
+            </div>
+            <div class="meta-cell">
+                <span class="meta-label">Evaluated Region</span>
+                chrX:1&ndash;5,000,000 (PAR1 &amp; first 2.2 Mb of nonPAR)
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="note-banner">
+    <strong>Draft status.</strong> All sections carry measured results on 50 samples. The lower indel recall of the combined panel against AoU-only is explained (an allele-count cap, Section 6) and deliberately left unchanged. What remains is the restructuring of Sections 1&ndash;3 around the 50-sample original panel, with the interim filters removed from the remaining tables. Items to confirm before circulation are listed at the end.
+</div>
+
+<h2>1. Executive Summary</h2>
+<p>The previous report traced the loss of truth variants in the chrX test panel to the excess-heterozygosity filter in nonPAR and to strict thresholds in PAR1, and recommended replacing AoU's precomputed <code>ExcessHet</code> flag in nonPAR with Hail's <code>p_value_excess_het</code>. This update shows that the replacement shared the original defect, identifies the mechanism in the source of both tools, replaces the test, and restructures the Hail workflow so that filters can be chosen by measurement instead of by rebuilding the panel.</p>
+
+<p>All work was done on the same test region as the previous report, chrX:1&ndash;5,000,000, after a 200 kb trial of the restructured workflow. The benchmark set was enlarged from 10 to 50 AoU long-read samples (23 XX, 27 XY). The experiments, in the order they were done:</p>
+
+<h3 class="table-title">Experiments Carried Out Since the Previous Report</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Experiment</th>
+            <th>What Was Done</th>
+            <th>Question It Answers</th>
+            <th>Section</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>1. Genotype representation</td>
+            <td>Ploidy and genotype class tabulated by sex in the AoU VDS (nonPAR and PAR1), before and after densifying; AnVIL male calls characterised from its per-site statistics</td>
+            <td>How does each cohort encode male chrX genotypes?</td>
+            <td class="num">2</td>
+        </tr>
+        <tr>
+            <td>2. Source review of both tests</td>
+            <td>The GVS feature-extraction query behind AoU's <code>ExcessHet</code> flag and Hail's <code>hl.variant_qc()</code> read to establish how each counts genotype classes</td>
+            <td>Why do valid nonPAR variants fail an excess-heterozygosity test?</td>
+            <td class="num">2, 3.1</td>
+        </tr>
+        <tr>
+            <td>3. Sex inference for AnVIL</td>
+            <td>Sex called from chrX depth ratio and heterozygosity over 100 windows; method checked against AoU's labels (99.96% of XX, 100% of XY)</td>
+            <td>Which AnVIL samples are XX and XY, given no metadata?</td>
+            <td class="num">2</td>
+        </tr>
+        <tr>
+            <td>4. Per-site statistics</td>
+            <td>Depth, call rate, GQ, per-allele genotype counts by sex and male het fraction computed once for every site in each cohort (2.22 million AoU sites), with no filter applied</td>
+            <td>What does every candidate filter see at every site?</td>
+            <td class="num">4</td>
+        </tr>
+        <tr>
+            <td>5. Unfiltered evaluation callset</td>
+            <td>Unfiltered, unphased genotypes of the 50 benchmark samples exported and scored once with <code>vcfdist</code></td>
+            <td>What accuracy do the raw calls allow before any filtering?</td>
+            <td class="num">5.1</td>
+        </tr>
+        <tr>
+            <td>6. Offline filter sweep</td>
+            <td>28 filter sets scored from experiments 4 and 5: each threshold relaxed or removed singly and in combination, per cohort and region; excess-heterozygosity by flag, by p-value, with an effect size, and off</td>
+            <td>Which filters cost recall, which buy precision, and what set is best?</td>
+            <td class="num">3, 5.1, 5.2</td>
+        </tr>
+        <tr>
+            <td>7. Rebuild of the earlier filter sets</td>
+            <td>The original and interim filters reconstructed from per-site counts and scored in the sweep; the reconstructed exact test checked against stored p-values (18 disagreements in 1.24 million sites)</td>
+            <td>Does the proposed mechanism reproduce the recall actually measured on those panels?</td>
+            <td class="num">3.1</td>
+        </tr>
+        <tr>
+            <td>8. AnVIL male heterozygous calls</td>
+            <td>Male het fraction examined at 44,670 nonPAR sites; a site filter on it tested in the sweep</td>
+            <td>Are sites with many male hets artifacts worth filtering?</td>
+            <td class="num">3.4</td>
+        </tr>
+        <tr>
+            <td>9. Multiallelic sites under the new test</td>
+            <td>Sites failing the test classified by allele count and by which allele fails; the 59 sites removed by this test alone listed with any well-behaved second allele</td>
+            <td>Does per-site removal discard good alleles at multiallelic sites?</td>
+            <td class="num">3.6</td>
+        </tr>
+        <tr>
+            <td>10. Panel builds with the final filters</td>
+            <td>AoU+AnVIL and AoU-only panels built with the restructured workflow, with AnVIL male nonPAR hets masked; both phased with Beagle; every step timed</td>
+            <td>Does the workflow run at 5 Mb in hours, and does Beagle accept its output?</td>
+            <td class="num">4</td>
+        </tr>
+        <tr>
+            <td>11. Phased-panel evaluation</td>
+            <td>Original, final AoU+AnVIL and final AoU-only panels scored with <code>vcfdist</code> on the same 50 samples after splitting and left-alignment; the two final panels also scored before it</td>
+            <td>Do the final filters deliver the predicted gain after phasing? What does AnVIL add? Does normalisation matter?</td>
+            <td class="num">5.3, 6</td>
+        </tr>
+        <tr>
+            <td>12. Site-list comparison of the two final panels</td>
+            <td>Positions present in one panel and not the other listed with their allele counts</td>
+            <td>Why does the combined panel have fewer indel calls than AoU-only?</td>
+            <td class="num">6</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>The main findings:</p>
+
+<ul class="finding-list">
+    <li>
+        <strong class="item-lead">Both earlier excess-heterozygosity filters count hemizygous male calls as heterozygotes.</strong> AoU stores male nonPAR non-reference calls as haploid. The Genomic Variant Store (GVS) query behind AoU's precomputed flag and Hail's <code>hl.variant_qc()</code> both count a haploid non-reference call as a heterozygote, and neither can count a male as homozygous-variant. Common nonPAR variants therefore show a large apparent excess of heterozygotes and are removed. Per-sample nonPAR SNP recall with the original filters is 53.3% on the 50 benchmark samples; on the earlier 10 it was 47.5%, and 61.9% with the interim filters of the previous report, at essentially unchanged precision.
+    </li>
+    <li>
+        <strong class="item-lead">A consistent test removes the artifact.</strong> The new test is computed per alternate allele on diploid calls only, on XX samples in nonPAR and on all samples elsewhere, in both cohorts, and requires an effect size (inbreeding coefficient F &lt; &minus;0.3) in addition to the p-value. Together with a lower AnVIL depth threshold in nonPAR, it raises estimated nonPAR SNP recall to 92.5% at 96.7% precision, against 95.5% with no filters at all.
+    </li>
+    <li>
+        <strong class="item-lead">Filters are now chosen offline.</strong> Per-site statistics are computed once per cohort; any filter set is then scored in minutes against a single <code>vcfdist</code> run on the unfiltered genotypes of the benchmark samples. Rebuilt versions of the two earlier filter sets land within 2&ndash;4 points of the recall measured on the real panels built with them.
+    </li>
+    <li>
+        <strong class="item-lead">The Hail merge workflow now takes about 3 hours 20 minutes for the 5 Mb region</strong> on 2 + 8 <code>n2d-highmem-8</code> workers, against roughly 20 hours for the previous version on the same cluster shape. This is the step that produces the merged, filtered, unphased VCF; Beagle phasing and <code>vcfdist</code> evaluation are separate downstream workflows, unchanged here and not included in that time.
+    </li>
+    <li>
+        <strong class="item-lead">The phased panel confirms the gain.</strong> On the same 50 samples, nonPAR SNP recall is 94.5% at 97.8% precision (53.3% at 97.7% with the original filters), nonPAR indel recall 69.0% (32.2%), and the nonPAR switch rate in XX samples 0.07% (0.11%). PAR1 is unchanged within a point.
+    </li>
+    <li>
+        <strong class="item-lead">AnVIL's contribution on this region is small.</strong> Against an AoU-only panel, SNP accuracy is identical and switch and flip errors are about 10% and 20% lower, a difference that is consistent in direction but only partly significant on 50 samples. The combined panel also has 3 to 5 points lower indel recall. This is a difference in site content, not an effect of AnVIL haplotypes: the existing cap of 31 alternate alleles per site, applied after the cohorts are merged, removes 273 highly multiallelic sites from the combined panel only. The cap is kept, for consistency with the autosomes.
+    </li>
+</ul>
+
+<h3 class="table-title">Table 1: Per-Sample SNP Accuracy by Filter Set (filter sweep, 50 samples, unphased genotypes)</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Filter Set</th>
+            <th>AoU Sites Kept</th>
+            <th>nonPAR Recall</th>
+            <th>nonPAR Precision</th>
+            <th>PAR1 Recall</th>
+            <th>PAR1 Precision</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Unfiltered</td>
+            <td class="num">2,224,547</td>
+            <td class="num">95.5%</td>
+            <td class="num">93.6%</td>
+            <td class="num">81.5%</td>
+            <td class="num">63.6%</td>
+        </tr>
+        <tr>
+            <td>Original filters</td>
+            <td class="num">1,032,389</td>
+            <td class="num">51.0%</td>
+            <td class="num">95.8%</td>
+            <td class="num">73.7%</td>
+            <td class="num">80.0%</td>
+        </tr>
+        <tr>
+            <td>Interim filters (previous report)</td>
+            <td class="num">1,074,457</td>
+            <td class="num">63.8%</td>
+            <td class="num">96.3%</td>
+            <td class="num">75.7%</td>
+            <td class="num">78.7%</td>
+        </tr>
+        <tr class="recommended-row">
+            <td>Final filters</td>
+            <td class="num">1,092,177</td>
+            <td class="num"><span class="gain-pos">92.5%</span></td>
+            <td class="num">96.7%</td>
+            <td class="num">74.3%</td>
+            <td class="num">79.6%</td>
+        </tr>
+    </tbody>
+</table>
+
+<h2>2. Background: How Each Cohort Represents chrX</h2>
+<p>The filters operate on two Hail VDSs that encode male genotypes differently outside the pseudoautosomal regions. The representations below were checked directly on the data (AoU in nonPAR and PAR1; AnVIL through its per-site statistics).</p>
+
+<h3 class="table-title">Table 2: Genotype Representation by Cohort, Region and Sex</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Cohort / Region</th>
+            <th>XX Samples</th>
+            <th>XY Samples</th>
+            <th>Consequence for a Heterozygosity Test</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><strong>AoU nonPAR</strong></td>
+            <td>Diploid</td>
+            <td>Non-reference calls haploid (<code>1</code>); reference blocks carry a haploid <code>0</code>; never missing</td>
+            <td>A test that reads a haploid call as a genotype class miscounts every male carrier</td>
+        </tr>
+        <tr>
+            <td><strong>AoU PAR1</strong></td>
+            <td>Diploid</td>
+            <td>Diploid</td>
+            <td>All samples can be tested together</td>
+        </tr>
+        <tr>
+            <td><strong>AnVIL nonPAR</strong></td>
+            <td>Diploid</td>
+            <td>Diploid-encoded; typically 5&ndash;10% of male non-reference calls are heterozygous</td>
+            <td>Male calls are mostly homozygous, which lowers apparent heterozygosity; male hets are errors</td>
+        </tr>
+        <tr>
+            <td><strong>AnVIL PAR1</strong></td>
+            <td>Diploid</td>
+            <td>Diploid</td>
+            <td>All samples can be tested together</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>Samples with sex-chromosome aneuploidy (X0, XYY) are diploid-encoded in AoU. AnVIL carries no sex metadata, so sex was inferred from the VDS itself: chrX-to-autosome depth ratio and heterozygous fraction over 100 windows of 10 kb spread along nonPAR. Run on AoU, where labels exist, the method agreed with them for 99.96% of XX and 100% of XY samples with no cross-assignments. On AnVIL it labels 44,999 samples XX and 55,311 XY, and leaves 439 unlabelled.</p>
+
+<h3 class="table-title">How the two earlier tests count genotypes</h3>
+<ul class="finding-list">
+    <li>
+        <strong class="item-lead">AoU precomputed <code>ExcessHet</code> (GVS).</strong> The feature-extraction query counts, per site, heterozygotes as <code>0/1</code> and <code>0/2</code> calls <em>plus haploid <code>1</code> and <code>2</code> calls</em>; homozygous-variant as <code>1/1</code> and <code>1/2</code>; and homozygous-reference as all remaining samples, including missing ones. GATK's <code>ExcessHet</code> is then computed on those three counts and the site is flagged above phred 54.69 (p = 3.4&times;10<sup>&minus;6</sup>).
+    </li>
+    <li>
+        <strong class="item-lead">Hail <code>hl.variant_qc()</code>.</strong> <code>p_value_excess_het</code> is a one-sided exact test on (homozygous-reference count, AC &minus; 2&nbsp;&times;&nbsp;homozygous-variant count, homozygous-variant count). A haploid non-reference call adds one to AC and nothing to the homozygous-variant count, so it is counted as a heterozygote. The value is missing at multiallelic sites, which therefore pass.
+    </li>
+</ul>
+
+<div class="note-banner">
+    <strong>Correction to the previous report.</strong> That report described <code>hl.variant_qc()</code> as sex-aware and attributed the AoU flag to a possible ploidy-accounting artifact in the VDS combiner. Reading both sources shows the accounting is the same in each: neither is sex-aware, and the artifact arises where the genotype classes are counted, not in the combiner.
+</div>
+
+<h2>3. What Was Wrong With the Earlier Filters</h2>
+
+<h3 class="table-title">3.1 Excess heterozygosity in nonPAR</h3>
+<p>For a nonPAR variant at allele frequency p, XX samples contribute heterozygotes at the expected rate 2pq. Under the accounting above, every XY carrier in AoU is added to the heterozygote count and none to the homozygous-variant count. The pooled counts then show more heterozygotes, and far fewer homozygotes, than Hardy-Weinberg proportions allow, and with several hundred thousand samples the test rejects at any appreciable frequency. The previous report's Figure 1 shows the result: 1,376 truth SNPs flagged by <code>ExcessHet</code> that sit on the zero-deviation line when XX samples are examined alone, and more than 92% of nonPAR sites with AC &ge; 400,000 flagged.</p>
+
+<p>The interim filters replaced the precomputed flag in AoU nonPAR with <code>p_value_excess_het</code> computed on all samples. Because that statistic counts haploid calls the same way, the defect remained. Rebuilding both filter sets from per-site counts reproduces the measured outcome (Table 3), and only one variant of the interim rebuild does so: the one in which densified male reference calls enter as homozygous-reference <code>0/0</code>, consistent with the previous report's note on densification.</p>
+
+<h3 class="table-title">Table 3: nonPAR SNP Recall Under the Earlier Filters &mdash; Rebuilt vs. Measured</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Filter Set</th>
+            <th>AoU nonPAR Excess-Het Rule</th>
+            <th>Rebuilt in Sweep (50 samples, unphased)</th>
+            <th>Measured on Phased Panel</th>
+            <th>nonPAR Precision (sweep / panel)</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Original</td>
+            <td>Precomputed GVS flag</td>
+            <td class="num">51.0%</td>
+            <td class="num">53.3% (50 samples)</td>
+            <td class="num">95.8% / 97.7%</td>
+        </tr>
+        <tr>
+            <td>Interim (previous report)</td>
+            <td><code>variant_qc</code> on all samples</td>
+            <td class="num">63.8%</td>
+            <td class="num">61.9% (10 samples)</td>
+            <td class="num">96.3% / 96.8%</td>
+        </tr>
+        <tr class="recommended-row">
+            <td>Same thresholds as original, corrected test</td>
+            <td>Per allele, XX only, diploid calls</td>
+            <td class="num">90.6%</td>
+            <td class="num">not built</td>
+            <td class="num">97.0% / &mdash;</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>Correcting the test alone, with every other threshold left at its original value, moves nonPAR recall from 51.0% to 90.6% and precision from 95.8% to 97.0%. The roughly 40 points of recall the original filter gave up bought no precision.</p>
+
+<h3 class="table-title">3.2 Statistical power: a p-value alone over-filters</h3>
+<p>With a correct test the remaining problem is sample size. At N &gt; 400,000 the exact test rejects deviations far too small to indicate a mapping artifact. Counting only sites that pass every other filter, the p-value-only test removes 1,309 across the region, but they are common: per sample in PAR1 it removes 281 true calls and 176 false ones, costing 3.1 points of recall for 1.0 point of precision. Requiring F &lt; &minus;0.3 as well reduces that set to 59 sites and recovers 2.9 of those 3.1 points. In nonPAR the effect-size version changes no benchmark SNP call relative to having no excess-heterozygosity filter at all.</p>
+<p>These counts are of sites removed by this test alone. Before any other filter, 2,308 AoU sites and 265 AnVIL sites meet both criteria, about 90% of them in PAR1; nearly all of those also fail call rate, depth or another filter.</p>
+
+<h3 class="table-title">3.3 AnVIL depth threshold in nonPAR</h3>
+<p>The AnVIL exclusion list removes sites whose mean depth at carriers is below 12. AnVIL males are hemizygous but diploid-encoded, so male carriers have about half the depth of female carriers, and the median site in nonPAR sits at 12.5 &mdash; on the threshold. Lowering the threshold to 6 in nonPAR readmits 57,520 sites and gains 1.1 points of recall for 0.2 points of precision. Removing the threshold entirely, or also relaxing GQ, adds almost nothing further.</p>
+
+<h3 class="table-title">3.4 Male heterozygous calls in AnVIL</h3>
+<p>Among 44,670 AnVIL nonPAR sites with at least 20 male carriers, the fraction of male carriers called heterozygous is bimodal: at most 0.2 at 73% of sites and above 0.7 at 22%. A site filter on this fraction was tested and rejected: at either threshold tried it removed 2&ndash;3 true calls per sample and fewer than 0.5 false ones. Instead, AnVIL male heterozygous calls in nonPAR are set to missing at export (on by default) so that impossible genotypes do not enter phasing.</p>
+
+<h3 class="table-title">3.5 PAR1</h3>
+<p>The previous report's account of PAR1 stands: low call rate from X/Y alignment ambiguity dominates. Unfiltered accuracy is itself low (81.5% recall, 63.6% precision), so filtering matters more here than in nonPAR. That unfiltered recall is not a hard upper bound for a phased panel in PAR1: Beagle fills in missing genotypes, which are common here, and the interim phased panel reached the same 81.5% after its filters had removed a large share of PAR1 sites. Relaxing the PAR1 thresholds to the earlier &ldquo;Option B&rdquo; trades about 1.2 points of recall for 0.9 of precision &mdash; roughly neutral &mdash; and is not part of the final filters. It remains a one-line change to the filter specification.</p>
+
+<h3 class="table-title">3.6 Multiallelic sites</h3>
+<p>The three tests treat multiallelic sites differently. Hail's <code>hl.variant_qc()</code> returns no p-value for them, so in AnVIL (original and interim filters) and in AoU nonPAR (interim filters) they were never removed for excess heterozygosity. The GVS flag applies one pooled test per site, with <code>0/1</code> and <code>0/2</code> counted together as heterozygotes and <code>1/1</code> and <code>1/2</code> together as homozygous-variant. The new test is run once per alternate allele, that allele against all others, and the site is judged on its worst allele.</p>
+<p>Taken as a rule, this is stricter on multiallelic sites than either predecessor: they are no longer exempt, and a site with several alleles has several chances to fail. In practice the final filters are far more permissive overall, because the effect-size requirement leaves only 59 otherwise-passing sites in the region removed for excess heterozygosity, against 1,309 for the p-value alone.</p>
+<p>The sites that fail the new test are overwhelmingly multiallelic: 2,175 of the 2,308 failing AoU sites (94%) and 211 of the 265 failing AnVIL sites (80%), where about a third of all sites are multiallelic. They are typically highly multiallelic (a median of 6 alternate alleles in AoU), which is the signature of repeat loci. In 98% of them a single allele fails and it is the most common alternate allele at the site, with a median of 0.2% of the site's heterozygous calls on its other alleles, so removing the whole site usually removes little else. The exception is a minority with a second, well-behaved allele: 197 of the failing AoU multiallelic sites have another allele with at least 1,000 heterozygous carriers and |F| &lt; 0.1. </p>
+<p>Applying the complete final filter logic, 59 sites are removed by the excess-heterozygosity test alone: 9 by the AoU test, 30 by the AnVIL test and 20 by both, the last being independent evidence from two cohorts of a problem at the locus. Most are multiallelic and all but one are in PAR1. Only three of the 59 carry a bystander allele (not failing itself, |F| &lt; 0.1, at least 100 heterozygous carriers): chrX:457,623 (about 45,000 AoU carriers of a second allele; the failing allele has F = &minus;0.65 in AoU and &minus;0.70 in AnVIL), chrX:499,005 (about 29,000 carriers, at a site with 18 alternate alleles) and chrX:2,827,053 in nonPAR (179 carriers; the failing allele has F = &minus;0.59 among XX samples). The collateral loss is therefore three sites in 5 Mb, and per-allele masking has not been implemented.</p>
+<p>Two limits remain. Filtering is per site, so a well-behaved allele that shares a site with a failing one is removed with it; removing alleles individually would require splitting multiallelic sites before the cohorts are merged, which this workflow does not do. The same applies to the allele-count filter, which a site passes on its most common alternate allele, so rarer alleles at that site are retained. </p>
+
+<h2>4. Pipeline Changes: Measure Once, Sweep Offline</h2>
+<p>Building and assessing a panel takes three workflows run in sequence. Only the first was changed in this work.</p>
+
+<h3 class="table-title">Table 4: The Three Workflows</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Workflow</th>
+            <th>What It Does</th>
+            <th>Input &rarr; Output</th>
+            <th>Changed Here?</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr class="recommended-row">
+            <td>1. Hail merge (<code>hail_in_wdl_optimized.wdl</code>)</td>
+            <td>Per-cohort site statistics, filtering, sample renaming, VDS combination, densify and export, on Dataproc clusters</td>
+            <td>AoU and AnVIL VDSs &rarr; one merged, filtered, <em>unphased</em> VCF (all samples diploid-encoded)</td>
+            <td>Yes: restructured and optimized (this section)</td>
+        </tr>
+        <tr>
+            <td>2. Phasing (<code>BeaglePhasing.wdl</code>)</td>
+            <td>Beagle per region (PAR1, nonPAR, PAR2), then multiallelic splitting, left-alignment and panel outputs</td>
+            <td>Unphased VCF &rarr; phased, normalised reference panel (VCF, bref3, markers)</td>
+            <td>No</td>
+        </tr>
+        <tr>
+            <td>3. Evaluation (<code>VcfdistEvaluation.wdl</code>)</td>
+            <td>Per-sample comparison against long-read truth: precision, recall, switch and flip errors</td>
+            <td>Phased panel (or the unphased evaluation callset) + truth VCFs &rarr; summary tables</td>
+            <td>Disk settings only</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>In this report, &ldquo;build&rdquo; means workflow 1 alone. Its output is not yet a reference panel: it has been filtered and merged but not phased. Every runtime below is for workflow 1; Beagle and <code>vcfdist</code> times are additional and are not reported here. The filter sweep sits between workflows 1 and 3: it uses the statistics from workflow 1 and one run of workflow 3 on unphased genotypes, and needs no phasing at all. Phasing is only required for the final confirmation in Sections 5.3 and 6.</p>
+
+<p>Within workflow 1, in the original version each cohort was densified and filtered in one step with thresholds written into the script, so every filter change required a full rebuild, phasing and evaluation. The workflow was restructured around two ideas: compute the per-site statistics once and keep them, and evaluate the unfiltered genotypes of the benchmark samples once.</p>
+
+<h3 class="table-title">Table 5: Workflow Structure, Before and After</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Stage</th>
+            <th>Original Workflow</th>
+            <th>Updated Workflow</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Per-cohort QC</td>
+            <td>Steps 1 and 2 densify, compute statistics and apply fixed thresholds; only pass/fail is kept</td>
+            <td>Steps 1 and 2 write a table of per-site statistics per cohort (depth, call rate, GQ, per-allele genotype counts, male het fraction, site flags); no thresholds applied</td>
+        </tr>
+        <tr>
+            <td>Filtering and merge</td>
+            <td>Steps 3, 3b, 4 and 5a: subset, rename, combine, filter</td>
+            <td>One Step 3: applies a filter specification to the stored statistics, then renames and combines</td>
+        </tr>
+        <tr>
+            <td>Export</td>
+            <td>Step 5b: densify and export</td>
+            <td>Step 4: same output; optional masking of male nonPAR hets; optional AoU-only panel from the same Step 3 output</td>
+        </tr>
+        <tr>
+            <td>Filter choice</td>
+            <td>Rebuild, phase with Beagle, run <code>vcfdist</code> per candidate</td>
+            <td>Evaluation callset (unfiltered genotypes of the benchmark samples) scored once with <code>vcfdist</code>; <code>filter_sweep.py</code> scores any number of filter sets from the tables in minutes</td>
+        </tr>
+    </tbody>
+</table>
+
+<ul class="impl-list">
+    <li>
+        <strong>Filter specification.</strong> Filters are a single string of <code>cohort.region.name=value</code> items read identically by Step 3 and by the sweep, so the set that wins the sweep is pasted into the workflow unchanged. The final specification is <code>both.excess_het_f=-0.3,anvil.nonpar.min_avsad=6</code>; everything else is at its original value (depth &ge; 12, call rate &ge; 0.9, GQ &ge; 30, AoU allele count &ge; 2, excess-het p &lt; 3.4&times;10<sup>&minus;6</sup>).
+    </li>
+    <li>
+        <strong>Consistent excess-heterozygosity test.</strong> One-sided exact test per alternate allele (that allele against all others, so multiallelic sites are tested), on diploid calls only, on XX samples in nonPAR and all samples elsewhere, with homozygous-reference counted from the data. A site is summarised by its smallest per-allele p-value and that allele's F.
+    </li>
+    <li>
+        <strong>Interval subsetting.</strong> The AnVIL VDS stores no maximum reference-block length, so the standard interval filter left the whole contig's reference data in the query plan. Interval filters are now applied directly to the variant and reference components, with padding on the reference side, and the padding is trimmed before the combiner so that it does not produce one oversized partition.
+    </li>
+    <li>
+        <strong>Removed work.</strong> Intermediate quantities that no later step used were dropped; depth and genotype conversion run on the sparse data before densifying; a redundant interval filter and a forced 16-partition coalesce before export were removed.
+    </li>
+</ul>
+
+<h3 class="table-title">Table 6: Runtime of the Hail Merge Workflow (Workflow 1) on the 5 Mb Region (2 + 8 <code>n2d-highmem-8</code> workers)</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Step</th>
+            <th>Wall Time</th>
+            <th>Notes</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Step 1, AoU statistics</td>
+            <td class="num">45 min</td>
+            <td rowspan="3">Run in parallel, once; reused by every later build</td>
+        </tr>
+        <tr>
+            <td>Step 2, AnVIL statistics</td>
+            <td class="num">20 min</td>
+        </tr>
+        <tr>
+            <td>Evaluation callset</td>
+            <td class="num">~20 min</td>
+        </tr>
+        <tr>
+            <td>Step 3, filter, rename, combine</td>
+            <td class="num">42 min</td>
+            <td></td>
+        </tr>
+        <tr>
+            <td>Step 4, densify and export (AoU+AnVIL)</td>
+            <td class="num">1 h 54 min</td>
+            <td>AoU-only export from the same Step 3 output: 1 h 26 min, in parallel</td>
+        </tr>
+        <tr class="recommended-row">
+            <td>Workflow 1 end to end, first build</td>
+            <td class="num">~3 h 20 min</td>
+            <td>Previous version: about 20 h on the same cluster shape</td>
+        </tr>
+        <tr>
+            <td>Rebuild with a different filter set</td>
+            <td class="num">~2 h 35 min</td>
+            <td>Steps 3 and 4 only; phasing and evaluation of the new panel are additional</td>
+        </tr>
+    </tbody>
+</table>
+
+<h2>5. Results With the Final Filters</h2>
+
+<h3 class="table-title">5.1 Precision and recall before phasing</h3>
+<div class="figure-block">
+    <div class="figure-img-wrap">
+        <img src="data:image/png;base64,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0A8++KCdeeaZiXahAbLq8wAAAADwFwLAAGLSqFGjRCXCVEps8ODBibaj+Wo191Wo5s2bx7TP9JRWD2tUOvvzzz9P8aHceeedrqxcKD2wOXr0aIq3CwAAAODkSk3gNli4eYSjpVLV4cpN792714YNGxbtZgAAAADECUpAA4iJ5ry67bbbEj0kGDp0qAsE33TTTVawYEGbN2+ePf/883bo0KEE29d8uzfccENM+0xPmi8r1EUXXWQdO3ZMslkjR45082kF07aSWy8SzQ923333We/evRMssmbNGvvss8/i6pwCAAAAmcWKFSvsjz/+SHS4ms83XHUlj6Z8uffee+3AgQOB9zSoVANUNXdvSqh8tOYvXrp0aYLV33vvPevUqZPrxwVbv3699evXL8F7qv4UasuWLfbwww8neFvzIae07wMAAAAg9QgAA4hZt27dXFnkv//+O8G6mj9Kr6QoKKwgcDzQw5r58+cnaurtt9/ugsDJCQ0AL1y40JYtW+bm9U2JO+64w95+++1EJdoGDhxo1157rWXLli0lmwUAAABwkowbNy7RljU37913323Zsyf9SOaSSy5JNEewsolTGgDOkiWLm+/3/vvvT9Cm3bt324gRIxJNO7Nz586w7Q+1Z8+eRMvt2rWLADAAAACQjigBDSBmhQsXtlGjRlm1atWiXlfByaefftquv/76qNdJb+FKtenYown+nn/++Va0aNFEhxDuAVC08uXL57IAQqnU9sSJE6PdDAAAAIBTQFm8EyZMSLSntm3bJhv8lauvvjrRusomXr58eYpbf+WVV1rVqlUTrT98+HBXDhoAAACAPxAABpAilStXtqlTp1rXrl1dUDQpzZo1cw8+OnfunKJ9pQc9rFFp5VCtW7e2nDlzJtskjebXg51QOg/Hjh1Ldv1INNo/XAZ1//79XZsBAAAAZAw//vijbdy4MVFj2rVrF1UDW7RoEfbePzWDSjUXsLKAQ+3YscPef//9qNoFAAAAIOPLckKTdgLwraNHjyYq1azSX+Gydw8ePGjr1q1LcC4UyFSwNyma53fBggW2aNEi2759u/tdQcoKFSrYeeedZ2XKlEly/f3799u///6bYBnNeVu+fPlE66k82ebNmxO8r3mJy5Url+C9ffv22YYNGxKtX6lSpagCuOHOm5QsWTLqEtbh2iqnnXaa5ciRw82ZvHLlykRtLF68uBUpUiTiOdNx6fhCedsFAAAAkHoK3oZmxUbqp4SjvtG2bdsSfaS+mPpk0dA8vMHzAEtwG1RqWXPwhqpSpUrEKWI0IFVVhEKFHpv6deHm/I1G/vz5k+0HAgAAADh5CAADAAAAAAAAAAAAgE9QAhoAAAAAAAAAAAAAfIIAMAAAAAAAAAAAAAD4BAFgAAAAAAAAAAAAAPAJAsAAAAAAAAAAAAAA4BMEgAEAAAAAAAAAAADAJwgAAwAAAAAAAAAAAIBPEAAGAAAAAAAAAAAAAJ8gAAwAAAAAAAAAAAAAPkEAGAAAAAAAAAAAAAB8ggAwAAAAAAAAAAAAAPgEAWAAAAAAAAAAAAAA8AkCwAAAAAAAAAAAAADgEwSAAQAAAAAAAAAAAMAnCAADAAAAAAAAAAAAgE8QAAYAAAAAAAAAAAAAn8juk+MAEGLDhg1WqlQpy5YtG+cGcefYsWO2efNm126uY8QrrmPEO65h+AHXMVKCvhTiFf/mwQ+4jhHvuIbhB1zH/kAGMAAAAAAAAAAAAAD4BAFgAAAAAAAAAAAAAPAJAsAAAAAAAAAAAAAA4BMEgAEAAAAAAAAAAADAJwgAAwAAAAAAAAAAAIBPEAAGAAAAAAAAAAAAAJ8gAAwAAAAAAAAAAAAAPkEAGAAAAAAAAAAAAAB8ggAwAAAAAAAAAAAAAPgEAWAAAAAAAAAAAAAA8AkCwAAAAAAAAAAAAADgEwSAAQAAAAAAAAAAAMAnCAADAAAAAAAAAAAAgE8QAAYAAAAAAAAAAAAAnyAADAAAAAAAAAAAAAA+QQAYAAAAAAAAAAAAAHyCADAAAAAAAAAAAAAA+AQBYAAAAAAAAAAAAADwCQLAAAAAAAAAAAAAAOATBIABAAAAAAAAAAAAwCey++Q4AITImpXxHYhvXMPwA65jxDuuYQCZEf/2IZ5x/cIPuI4R77iGAWQEWU6cOHEiIzQEAAAAAIC0dOzYMdu8ebPbZKlSpSxbtmxpuXkAAAAA8B36Uf5AiiAAAAAAAAAAAAAA+AQBYAAAAAAAAAAAAADwCQLAAAAAAAAAAAAAAOAT2X1yHAAiaDXgX9u+/zjnBwAAAKdU0bxZbWqXcqd0n0Baoi8FAAAyA+7bAX8iAAz4nIK/OwgAAwAAAEBM6EsBAAAAiFeUgAYAAAAAAAAAAAAAnyAADAAAAAAAAAAAAAA+QQAYAAAAAAAAAAAAAHyCADAAAAAAAAAAAAAA+AQBYAAAAAAAAAAAAADwiew+OQ4AAAAAgI+sX7/evv76a/czT548Vrt2bWvZsqXlypUrVUe5ceNGmzZtmq1evdqyZMlilStXtssuu8xKliwZcbtLliyxDRs2JLlfbadatWqJlvnzzz/t33//TXLd0047zU4//fRUHRcAAACQHk6cOGG//vqr/fLLL7Zz504rUaKEXXTRRVarVq1UN2fevHluu5s3b7asWbNa2bJlrVmzZlazZs1kt338+HFbtWqVrVmzxrVR9+q6Z0/Kd99959ZLStOmTS1v3rzJ7h9IbwSAAQAAAAAZyptvvuleR48eTdCuSpUq2dChQ61OnToxt1cPfV5//XUbOHCgHT58OMH6zzzzjD3xxBN27733ht3usGHDbNy4cUnus2vXrtajR49Ey4wYMcLGjBmT5LoPPPCA9erVK+ZjAgAAANLTli1brFOnTi4AHOzll1+2q666yt544w03mDNWGkCpe+Tffvst7KqXXnqpDRgwwAoWLJjoc+37999/t0WLFtnevXsDnz/++OP28MMPJ9mUDh062LFjx5JcZsaMGQzeRFwgAAwAAAAAyDCGDBliffv2ddm5egDTokULl0mgQOoff/xhN998s8sMLl++fExtfu2112zQoEFuuzfeeKN7aJQtWzabPn26jRo1yp577jmXXXzHHXdE3K6yBs4444ywn0d631O1alWrUaNG2HXPPPPMmI4FAAAASG8aVHn77bfbwoULrUyZMnb//fdblSpVXOD17bfftokTJ7psWg3gjMWhQ4fspptuspUrV7pM27vuusvOPfdcNzhU2cAff/yx/e9//7OOHTuGHaSpfsP+/fvdLrW+ArraZiwuvPBCy58/f9hVChQoEMumgHRDABgAAAAAkCFs3brV+vXr59qirNz77rsv0K42bdrYlVdeaYsXL7ZXXnnFBXOjtW7dOhs8eLBbXCP/la3rueSSS6x69eouA7dPnz5uP8WKFQu76datW4fN8o3G5ZdfTpYvAAAAfEODKBX8VUD0iy++sAoVKrhjU/nnxo0bW/v27e3LL7+0W265xS644IKoj3vKlCku+KuBmx9++KE1adIksG7btm2tbt261qVLF/vpp59s7ty5Vq9evQTb1iBSDc5U1SBNs6KBn5qWJRYvvPACWb6Ie1nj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shEjRti2bdsSbVMPnm6++WY7fPiwm9fshhtuSLCMHlppfuFw6yojQsFmHaOykWMNPAMAAADp6cEHH3S7nzJlio0fPz5BU/r162d//vmnq7hzzz33JGqm5vbVfXu9evUSfda2bVv33jfffGMjR44MzCMsR44csVdeecUWLlzofveWDaZl1J/wXp6jR48meF/B3GBvv/22ff/99265YLpf11zDr7/+unu7Xbt2MWU0A+mFOYABAAAAABlC9uzZbeDAgXbNNdfYd999Z02aNHGZBZpnS1m2epij3++9996Y26sHU6NGjXIPmipWrOhG7i9dutSVlZa777477MOprVu32tNPP23PPfecyzAoU6aMZc2a1c1T7M1VnDdvXhs6dKgLAgdTFvMzzzzj1q1cuXJgXc2HpuxfUdbxkCFDKCMHAACAuNK4cWO777773H1wly5d3MBK3fMuXrzYBX+ld+/eVr58+ZiOq0OHDvbVV1/Z3Llz3UBNDcY866yzXGBWgd/169e77SmzuE2bNom23b1790D2cTANJvUGlMoHH3xgl1xySWARDe5UYDpfvnx2+umnu3t7BZGXLFkSKDVdu3Zte+mll2I6HiC9EAAGAAAAAGQYmgd40qRJ9tRTT7ksWS+bQGXm7rrrLnv88cctR44cidqr4HGRIkXc++HmCzv77LNdZrCCrxs2bAisr4c4Xbt2jViarmrVqnbhhRfa77//7so96+VR4Peyyy6zRx991GUuh9J7zZs3D7uuAr+ab1jrVqtWLcOcfwAAACBaGuyowZUaxKm5gL35gHUf3KtXL2vVqlXYTek+WvfuoQMoJXfu3C6AO2DAAPv4448T3YNrTmH1CzQoVIM6QymA6/ULkhLap9B9+8aNG+2vv/6yBQsWJFhVQexbbrnFOnXq5LKagXiQ5YQKpgPwrUavrLMd+xOWswAAAABOtiJ5s9rsnhVStZstW7a4Ef56CKSHSPoZC5V43rx5s1tFpZ2zZcvmtrlp0yZX8k0Pj0qUKBHVJrUtPRDavn27KwOnh1XKcFDgOTmpWRfph74UAADIDNLivl331qtXr3aVe3R/7c3jm1oKX2kAp6ryKNire/pYM4pjtW/fPtdfUKUg9R9Kly7tKvlkJuH6UYg/yfdUAQAAAABIByVLlkzz+bVSuk09/NHDppQ8cErNugAAAEBGpylSTkZVGwV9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n8juk+MAAADIFA4dOmSrVq2yvXv3WtmyZa18+fJxf9ybN2+2tWvXWu7cua1q1aqWN2/euD8mAAAAAACCZbS+7/79+23jxo22bds2y5o1q5UrV87KlCnDlwb4BAFgAACAOHD48GF74403bOTIkbZ79+5Ai8866yzr3bu3NWrUKOajUCD54osvTnK9bNmy2cqVKxMtc+zYMZszZ44tWLDAvRYuXGibNm2yEydO2IABA6xt27bJtufPP/+0Xr162ezZswPL5smTx66//np76qmnLF++fMluAwAAAACAjCyt+77z58+39u3bR3XIGmQ9bdq0BMu+9tpr9s0339iyZcvs+PHjCT6rUqWKde7c2W6++WbLkiVLgs90HK1bt45qvwom//TTT1EtC+DkIAAMAACQwalDdu+999r//vc/F5Bt0aKFlShRwgVglyxZYtddd519+OGH1rx585iORNtVRnFStL9wNEI4UodTweHkKGCs9TXiWCOMzz//fBfY/v777+2DDz6wxYsX26effuqyggEAAAAAiEcno+8bTV/eowBwqKlTp7rgb6FChVxVsZIlS9qOHTts+fLltnr1auvevbstWrTIXnnllQSrxrLfatWqxePXBfgKAWAAAIAMbsyYMS74mytXLhs7dmwg21edr0ceecTGjRtnXbp0sV9//TVF5ZMV5F23bl1MZ0EjgStWrGh16tQJvO688047cOBAsttRu9VeBX8vvPBCe//99wOBXnU427VrZ3PnzrVBgwbZY489luz2AAAAAADIaE5W37devXq2YcOGiIeral8aZC033XRTouUefPBBO/3006127doJsnx37txpzzzzjI0fP94NMlffPLjaWK1atZLc7/r1693yqgwWbr8ATq2sp3Z3AAAAiNXbb7/tVrnnnnsSdL40R89LL71kxYoVs//++88Fik8VZSAr4Pzuu++6zuMFF1yQqDxUJCo1pUBvzpw57c0330yQ5Vu9enXr0aOHW3XYsGF28ODBU3VIAAAAAACkGQ3kTo++rwaOS9myZV1fPdQ111zjBnKHlnguXLiwvf7661akSBG3yg8//BDTudB+FfzV84KWLVvGtC6AtEcAGAAAIAP766+/7J9//nEtvOGGGxK1NG/evIH5dlXGKR58/fXXrpnK/i1dunSiJqszmj17dtuzZw9zBgEAAAAA4pIGP5/qvq+mZFIGr+gZggaOxyJHjhx22mmnuVUOHz4c9aoK/Ko6mWiaKvXpAaSv2P72AwAA4JSaP3++21/RokXDzt0jDRs2dD8XLFjgOl0ptX37dpdJHM0cvqnhHVODBg3CbiZfvnxWs2ZN95m3LAAAAAAA8UR9dDmVfd/vvvvONm/e7LJ7b7zxxphP1+7du23lypVuvbPPPjvq9X/88UdXAlpSsl8AaY8AMAAAQAa2evVq1zpvBG443meaU3fjxo0xH40CvurYaT4flYHSXEAaKTx9+vSYt5UczYG0Zs2aZI+pUqVKbhnNXQQAAAAAQDxJr76vNzVU06ZNrUKFClGfMrX3jz/+sA4dOrhqXApat2nTJur1vf1qvWrVqkW9HoCThwAwAABABrZz507XOm8OnnCCP9u1a1eKjmbv3r1WuXJlN1eP5t2dOXOm3Xrrrfb888+naHuRaD9HjhxJ9piU8SwpPR4AAAAAANKLBmif6r7v1q1bXQaw3HTTTcke+sSJE91gcL00sLxVq1a2bNky69y5s5vPN9ry0Tt27AiUu45mvwBODQLAAAAAGdiBAwdc63LlyhWxlcGfqZMZrQIFCtiTTz5pv/zyi8u0nTVrlhvxO2PGDGvZsqXbzNChQ13HL614xxPtMcVyPAAAAAAAZAQaWO2Jpj+fFn3fTz/91I4ePWqFCxd2wdzkqI0KGuul9eTQoUPud5WCjtaECRPceprO6corr4x2NQAnGQFgAACADCxnzpyudd7I4XCCP/OWj0bp0qXtwQcfDJRb9qgE9MiRI61Zs2burf79+0ezuagEt8/rYIZz+PBh93ZSHWUAAAAAADKiHDlyBJp1qvq+3uDtq6++2nLnzp3sadHUTxs2bHBz9/7+++82fPhwVxls/PjxdsUVV9imTZuS3YZ4+1XwN2/evFGtA+DkIwAMAACQgeXPn9+1TqWTIwn+TFm9aSFbtmwuOCyas3fdunVpsVk3ItijeYUi2bdvn/vIO34AAAAAAOJFcCD0VPR958yZYytXrnSnJ9YyzCr1XLZsWRf0/fLLL61mzZq2ceNG69evX7Kne+HChbZkyZIU7RfAyUUAGAAAIAOrVKmSa92///4bsZXeZ9mzZ3edtrSiTGDP5s2b02SzygAuU6ZM1MfkHT8AAAAAAPFCGcCnsu87ZswYd2pq1apltWvXTvFpUuawF0D+6aefkt2Ot189P6hfv36yywM4dQgAAwAAZGBnnnmma50ycHfs2BG2pRpxK9WqVYupBHRygjOL8+TJk9ziUdNoYvHaHer48eO2ePFi97Z3/AAAAAAAxBOvP3uy+76qoKXMXbnxxhtTfYqKFCnitvHff/8luS3NIfzFF1+k2X4BpC0CwAAAABlYgwYNXFnnEydO2NSpU8O2dMqUKe79li1bpumRfP311257modX8wCllRYtWrhNTZs2LTDXbzCNMt69e7crQ+UtCwAAAABAPLnoootcc09233fSpEkuCKy+e/v27VN9iubPn++2Ua5cuSS3pWcRu3btctnO1113Xar3CyBtEQAGAADIwFQy2Su/9NZbb7nOVbBPP/3U/vzzT1f++eabb050JEOGDLF77rnH+vbtm+izn3/+2QWWw5k5c6bbn2geoOD5i1KrXbt2VrBgQTea+O23306wuUOHDtkrr7zi3mvdurUVL148tbsDAAAAAOCUu/rqq1Pc9922bZvry+sVKYPY45VhbtWqlRUuXDjJ41y9erWtX78+4jIzZsywUaNGuc/VJ0/K2LFj3ccXX3wxfXcgA8qeAdsEAACAIF26dHEja9VJa9OmjXXq1MlKlChhv/zyi40YMcIt+eCDD4bN0p07d6599dVXtn379kTn9OGHH3blljUqWfP15M+f32XeKjA8ffp095nmLHrqqafCfh+9e/e25cuXBz5T8FbeeecdmzBhQuB9BXSD5yZWh/TJJ5+0nj17usC05jBWh3HPnj32/vvv24IFC1zJKS0DAAAAAEA8Sk3fd//+/a4vL9dff33Ew1+5cqX9/vvv7vNoyj8rmPzQQw9Zw4YN3Zy96qtrQLkCznoWoMHgGihevXp1u//++yPud+3atTZr1qyo9wvg1CMADAAAkMEVLVrURo8ebffdd5/99ddf1r1790CLVSZZnbLg96KlgO/SpUvt448/DrtK8+bN7bXXXnNB4HDmzJnjXqE0f683h6+oFFWo22+/3XVoFRzWsenlqVixog0ePNgqVaoU7aEAAAAAAJDhnOy+r5f9W6FCBTv//POTPX49X8iTJ48bUK5XqGzZstlVV11lzz//vHtmEImyfxUoLl26NFM3ARlUlhOR6v4B8IVGr6yzHfuP++JYACDeFcmb1Wb3rJDiwzh27JgrxzRv3jwXVNV8PJdeeqkLmEaybNkyN5JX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hpNe2bVPPPGEC2xecsklNnjw4LCB6A8//DCtT0m684LxNWrUsLFjx0bVnqJFi0a1XKhmzZq5a1KZ4L/++qsrrf3999/bhg0bbNy4ce7a+/LLL6MK4AMAAAAAAAAAACBzyrRzACuQ6WX9KvMyGp9++qkdPXrULXrppZdGs0pMvPLOyvyMRMHqU03zAXttevLJJ8MGfxWY9sogx4tosr4rVarkDkeZ4ir7XbJkyWRf0Ww3KSohfu2111rfvn1d5vVLL73kFtecyz/88EO8nF4AAAAAAAAAAACkg0wbAFaw9eKLL3anfNSoUckGVhUEfeutt9zy1apVs5YtW6b516W5XmXKlCm2b9++sNtXEPpUCw7sKks5HGWuhpaNzuhUWlkOHz4csakXXHCBC+gq+1nZt6ea9t2hQwcrV66c2/WqVatOdRMAAAAAAAAAAAAQRzJtCWjp06ePK7Orksu33nqrK2Fcu3btRF+fSvLefvvttmPHDld+9/XXX091lmc4N998s73zzju2fft26969u/Xv399y5MgRWHTChAn22WefnfLLS1mvmrhec/tOnz7dbrvttgRt+Pfff+3VV1895e1KLW8eZ32/Crjny5cv0SY1z3Hr1q1t8uTJ9vzzz9s555xjp59+ethdq3y3MoWrV68ec9MWLVoU9toTZVdv27bN/Tkl5aX3v9reTuzbGXObAAAAgLSQJV9hy9tjQlpsCjil6EsBAIB4xn04kLll6gCwSu0OHz7c7rrrLtu8ebML9LVt29YuuugiK168uAu8aS5WZd3u37/fBX9VlrdBgwYn5apRQFJBxscff9y++OILV/JXpaY1D+3cuXPtp59+ckHi0aNHu/2nttRwtAoXLmwXXnihm4/2ueeecwFq/Z49e3YXQB84cKDLptVy8VQGunHjxpY7d247ePCgtWnTxpo3b26FChVyp0XHd+6557o/v/zyy+67UKD4iiuucAFwXSMlSpRw6/7zzz/uPChI3K5dO3vhhReiPbUB7du3d4HjVq1auSCzgu7atub9HTJkiPuzrkmVLo+VC/7u2xHragAAAECaOJEmWwFOPfpSAAAgnnEfDmRumToALM2aNXPBVs1t+9tvv9nnn3/uXqGU9amMYS1/MikTOVeuXC7QqsDiu+++63anTOCOHTtajx49AgHgcBmrJ8trr71m1113nWuTsn2DM34rVKhg77//vguMxlMAWAHrN9980wXcly1b5l4enVsvAFysWDFX/rlLly42c+ZMF5DVK5SC4DoXKaHvd/78+e4VTtmyZW3YsGGBADUAAAAAAAAAAAAQTqYPAEvNmjVdEFhZtt99952tXr3aBTILFCjgAnrKDG3atKnLAI7k7LPPdtnBCt4m56WXXrIjR464/YajQOuVV17pAtLKTFZWat26dV0g8u+//w6soizRYCoPrDZIaKlgZZd6n0WiTGNvGW/OWY9+//bbb23s2LEuK3rPnj0uI/W8886zq6++2s0N/NRTT7lM6Xr16iXYhZc5LVWqVEnu9CTSuXNnlyEbrjy3JHXu1RYdU968ecPu96qrrnJZtQq8btq0yZVx1lzG9evXT7B8qVKl7JNPPrF58+a587BixQpXOlznTOdGWeGaU1rXTLBorwtde3PmzHGZxCqpvXXrVrcZZYUrU1mZwZGOAQAAAAAAAAAAAPBkOaFoF+KGskCfffZZFxhU0BBIzr5nWlACGgAAAOknXxHL98L0dNn/sWPH3KBa0aDOpAb1AqHoSwEAgLiWjvfhiG/0o/whqz8Owz80v+7hw4fDHpCyTlWyWDTXLAAAAAAAAAAAAAAEowR0BvPzzz/b008/bW3atHFlm5Xpq7LKKg2sEsT6s9578MEHM1jLAQAAAAAAAAAAAKQ3AsAZTM6cOV2JshEjRoRtmea0HTRokBUuXDiDtRwAAAAA0t7ff/9t48ePt+XLl7tSZJUrV7b27dvbWWedlaqdrV+/3iZMmGBLliyxAwcOWOnSpe2iiy6yyy67zLJmDV8sS1WZfvjhhyT3W7JkSbvqqqsiLrNhwwb74osvbPHixbZr1y7LmzevnX766daqVSurXbt2qo4JAAAASAuaOfSbb76x7777zsUrChYsaA0aNHD34QUKFEjxLrTdGTNm2Pfff29r1661o0ePWvHixa1+/fruHjp//vxJbnvjxo2ub6B76YMHD1qlSpVcMl3Dhg2TbdOmTZvs008/Ddz/V6xY0a3bqFGjZNcF4hFzAGdA+odo1qxZtm7dOtuxY4dlyZLFzVelf4jq1q2bAVuMjIx5qwAAAJCuUjH32IcffmjPPPNMomlyFKDt0qWLPf7440keWqS5q4YPH269e/cOO/2OHj69//77VqxYsUTb/uyzz+yhhx5Kcp/qs02ePDnsMu+99569+OKLdujQobCf33rrrfbyyy8zV3EGQV8KAADEtRTeh+/evdvuvvtuF6MIVa5cOZe8VqdOnZhPzbZt29x2f/vtt7DrlihRwgYPHmxNmjQJ+/mUKVPs4Ycftr179yb6/JZbbrFXX3014kDOr7/+2rp27Wp79uxJtO6NN95o/fr1i7huZsQcwP5ABnAGpJHn11xzTQZsGQAAAACcGso2eOKJJ1yWgAKjt912m6uYNHHiRBswYIC99dZbru90++23x9QgBXEVVJbrr7/ebVfBXmUCK/j6+++/25133umydCNlAifVZ9NDsXCmTZtmTz31lPuoWbNm1rlzZ5exsHXrVpeJMHr0aBs1apTLgEgusA0AAACcLA888IAL/uoe+dlnn3UDHFU9p2/fvjZ37lx3/6179XADJpPSqVMnF/zNkyePG8zZvHlzVw1n0aJF9sYbb9jq1autQ4cOLkNY02AG++OPP+z+++93AziVtattKRNZ7VDg9+OPP3b30T169EjUBG1f6ypjWFV39GdlNKuyj+7/x44d646lV69eJ+uUAumCDGDA5xi1DgAAgHSVgsyD48ePuwdCK1eutJtuuslef/31BIcwcOBA97CmSJEiNnv27Iil4kJHrut3VVZSGTuVmFOGQTBVY1Jwdv/+/da/f3+77rrrEnzuZQAnleUbibISVOquZs2aNnXqVMuRI0eCRbt37+4eXOmYVNJOlaCQvuhLAQCAuJaC+3AFRW+++WZXkUZVbc4+++zAKdA98qWXXuoCtffee68999xzUZ+eZcuWuelWRPf2uscPpmlS9LkydHv27OkCxMF0X66gtJbRoMnge2WVhNbyuXLlsp9++inRgExl+P744492/vnnu2Bv8Lqff/65C3jr3lzrVqhQIepj8jMygP0h/MRGAAAAAACkkzlz5rjgrzJwu3XrlqgVHTt2tEKFCrkpc1TOLVrz5s1zwV8Jt11l9uqBl+jBUlrSXMaih2ahwV9p27at+6lj0gsAAAA41RQglYsvvjhB8FeUrasqNqIKNpq/N1oKGntat26daLWyZctavXr13PvBy4qmyvTKUT/yyCOJBkqqmmrlypXdNCsTJkxIsG0FlhX8lXDrtmvXzqpWrWpHjhxxgWTATwgAAwAAAAAyFJV9kxo1alj58uUTtU1l47y5wZRVG61Vq1a5RVVKulq1amFXO/PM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3/Hjx1v27Nnt5ptvjqatvlK8eHGbNm2ae5UrV85Xx4a0cfvtt7sNKUseAAAAAAAAAAAAiEa6BYBHjx5tR48etYsuusiKFSsWTVsDjh8/HtPyoaJZP5plTrX0atOxY8dO2qFGc0zRLJOU1KyfmnVFZZxTuo1WrVpZvnz5XNbw4sWLT9p3AAAAAAAAAAAAAP9ItwDwxx9/7M7i1VdfHfFsdujQwWVBLly40GUMP/7443buuedahQoVrEaNGm7e4GXLloVdf/v27W5dvTZs2GDr1q2zxx57zOrWrWsVK1a0Jk2aJFjv0KFDNmLECLvyyivt9NNPt/Lly7vyzFr/p59+SrSPGTNmuM86duzoAtlJee2119yygwcPDiwW3D4dWzi7du1y6ypIXrlyZatUqZLVq1fPunXrZitXroy4TvBxR/Lwww+75X7++edEi/z333/2wgsv2AUXXODOlc73mWeeaeeff77b9w8//BDT3wBtz2uTjnXNmjVujlvvu9B2g+m70By5bdu2TfBd3HHHHWHbKwqyevv466+/3HeufZxzzjmu/fou77vvPluxYkWSbT9w4IC9/fbbdtlll1mVKlXcumeffbZ17tzZXYeR9OzZ0+1fGd3axuuvv+7On7630047zX799Vf3+aRJk9wmli5dGmiv1+6ZM2cm2HzevHnt0ksvde95f18AAAAAAAAAAACApGRPj9OzfPlyF6CTRo0aRWzCd99957JPL774YhdQ27p1q8sWLl26tG3cuNG++uorF3B7//333ZypwQ4ePOg+k99++82eeOIJF1CVLFmyuCCdZ/369XbbbbcFgsm5c+d2+9i2bVugTLMCn927dw+sU6tWLRcEPnLkiGunAobh7Nixw5XwPXz4sF1//fWBRYLbt3///kSrKlB54403uuOU/Pnzu5d+/+STT+zzzz+3/v3721VXXZVgXQVPvePW/MqRKNiobYWur0C5guBeUFpzMxcpUsSdi1WrVrmX/hx6vpOic+21SYHQHj162O7du8N+F9r/rbfeGgjU5smTJ/BdfPvtt+6l70HfRzAFgL196Lt4+eWXXZC9RIkSgevlyy+/dOt/9NFH1rRp00RN1vm46aab3PUp2rdKdSuAPXHiRBe8ff75513QP9SsWbPcuWnYsKGb23rJkiVukaxZs7q27dmzJ9A+0XXhtdfTunXrRNvV3w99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999/fwxK77HHHvHfK6ywQr2vK6nxtJmYO51aUlXpfv434dex/1bVMUmSJKlxdZhhijDghPwl3QphEGmzzTaLdxOMzc7qpxQ0g1A///xzHDw69NBDS97hZ555Juy5557x8TfffHPYcMMNaz33hBNOCLfddlscuHrppZfClFNOWXP/XXfdFQO+W2+9dZh++unj4NOoUaPi/dNMM03Ycsstw5dffhnmnXfe8MYbb9TZp0033TRmAJvlK3gtJUmSCinUf872Pzt16lSrrwoCvkx0XG655cIDDzwQ+6jJ5ZdfHqvVsKQKfdX27ds3ygdA1R5ej1LN9KUPO+ywott95JFHwoEHHhh22GGHmC1MELdQBjDbZH+zffKEfvjGG28cn8+1we23394ox6OmV995rJahYQsySZIkSZJaJYKwWHPNNeuUdJt99tlrStelx5XqoYceig8lIyI3+Itjjz02DpSRVcCAVNZOO+0Udtlllxj8zUXpaILR+Prrr+NNkiRJmlTIwGWyIwjEZoO/oAoOS5b873//q+kTNwZek0AtQdrtttuu6CZ53Mknnxz347TTTqv35Tt27Jg3+AsC4ASR8fHHH9e7LUmNywCwJEmSJKlsL7zwQnwOs/rzSX//7rvv8q7JW8inn34a76IMcz6zzDJLmGeeeeJdaQCtVAsvvHDNQ8eMGVPq0yRJkqQGo/9MQVYyZldbbbU626Pc8nrrrRf//vzzzzf49RKq5ICKPazJWwzBX5ZNOeussxolAzlNzKRMtKRJywCwJEmSJKkslHimvDNYZzefBRZYILRr1y7exbq8pfrrr7/iQ4sNEjFohnIzCT7//PP4PLIfiq3lS9CadcpuvPHGcN9999UEpSVJkqRKDRkyJD51ySWXDG3atMm7maWXXjr+vZz+czEjRowI/fv3jw+hWk4xTK6kGg9B6C222KLSw6zx559/xnLSoAS0pElrqkn7cpIkSZKklm748OE1h9ClS5eChzPnnHOGzz77rNbj60OGL+v0fvPNNwUfml4/ux/1Idviuuuuiw8j+6HYmmrnn39+nc0R6D7nnHPCCiusUN9LSZIkSXWkvmt9/WcQuP37779jVnBD9OvXL/z777+xj73++usX3BRlpylLzQTOfH3h+tDXfuutt+LDxo0bF/vzffv2jUHvFVdcMRx55JH1bUJSIzMALEmSJEkqy++//17z+JTlm0+6L/v4+qy00kph4MCB4bnnngujR4+uE6h96aWXwo8//hg3U04Z56uvvjpud9ppp42l7QphvbPu3bvHgbmpppoqZv+SNfHhhx+GbbbZJtx666111jyWJEmS6pP6xKX0n/HHH380qAwzQdl77rknbmvbbbctGkw+/fTT4xrFZ599dpzEWS6q+Gy11Va1nkZf+qSTTgr77bdfnfWOJTU9A8CSJEmSpLKMHz++5vEM7BSSMhayj6/PbrvtFksvk4Vw9NFHh169eoWZZpopPm3o0KHhxBNPrNkEWRGlYA21Cy+8MD70zDPPDF27ds37tIsuuigsssgisUR0FqWj99xzz5jJcMQRR4TXX389zDDDDKW8tCRJkhSlPnEp/efs4yv12muvha+//jo+fccddyy4GSZYEihefvnlY5+3EvSfN9lkk/hU+vHDhg2Ly6qQTUxlH9YUbmg2s6TyuAawJEmSJKks008/fc3jiwV3WfcL5QRL55lnnhiIZRDpySefDMstt1zYfPPNwwYbbBDWXnvt8O2338b/R7F1ghOCtWT8UvruqKOOigHmQhZbbLE6wV8stNBC4YYbbohrtbH+MeujSZIkSeVIfWiyZQtJ/WeU04fO5+67745/JrBbaAIkWcbHHXdczNC95JJLwhRTVBYyIrhLf5kbZaepvNOnT5/QoUOHcNttt4VTTz21nLdKUiOo7NssSZIkSWq1suvn/vLLLwXfh3RfsfV286FE3YMPPhjWXXfdGLh9++23wyeffBJWWWWV8NBDD4XFF188Pq1z585FP4NXX301HHvssTFT+IADDgjHHHNMxZ8ZwWFuGDRoUMXbkSRJUuuU+sSl9J8JyLZt27biN+q3334LTzzxRHx+sezfyy67LE6w3H333eM6wT///HOtG31xjB07Nv6dJVpKxQTOCy64ID6c9YDTMi6SJg1LQEuSJEmSyrLgggvGbFjWFfvqq69i1m4uMoNZRww8vlwrrLBCuP322+OgEwNYrJWWyuVdddVVcXNLL710wc2S+bvXXnvFDIsddtih6Lq/pWJ9YJSzprEkSZKU7ROnssz5DB8+PP55/vnnj/3tSjGZkmxisoi32GKLgpuhPDNYgoVbIeeee268zTXXXOGtt94qebfWWWed+NgJEyaETz/9NMw222wlP1dSwxgAliRJkiSVhYEkysgNGTIklndbc8016zz/vffei5m3DFwts8wyZW0/izJ02QziMWPGhP79+8eHkFWQz4ABA2IWA4NeW2+9dcwCbgxkR6Bjx46NsTlJkiS1IixtAirbUHo5X4ZvCq4uu+yyDXpn7rrrrvj8TTfdNE6kLGT22WcP8803X8H7CRATvKX/O9NMM4U55pijrP36559/ah6f/bekpmcAWJIkSZJUtg033DAGgO+///5w+OGH12TnJmnNsRVXXDEOLDWWiy++OIwbNy5mHa+//vp1NktAetddd41l6sj8bUjZ56wXX3wxfPnll/FPK620UmMdjiRJklqJ1VdfPQZjqSZz3333hT322KPWkX///ffh5Zdfjn/beOONK35XBg8eHD744IP4/J122qnods4888x4K4T1g9mvo446Kuy9995l79Njjz0Wn8Ok0EUXXbTs50uqnGsAS5IkSZLKxgAQmcCUgD7rrLNiOejkySefDPfee2/830MPPbTOthkImnPOOePthx9+qHM/65WNGDGi1t8J6FJ27oYbbogDSOeff36doPP7778fg79kVGy22WZxvyhFTRlosoGzt7SeWfLAAw/EYDbPzeK42N+DDz44/nmRRRYJPXr0KPv9kiRJUus23XTThX333Te+CRdeeGEsiZzQ1z3iiCNiBZ3FF188rLvuunXeLCZg0n/mccWk7N8FFlggdO/evUnf9OOOOy589NFHdV6DbF/61yeffHK8j4mbnTt3btJ9kVSbGcCSJEmSpLKxHi4DV4ccckgMylKWuVu3brFM3JtvvhkDp7vttlvewav6XHfddeGdd96JWb6sM0YAl4ElMn8pCX3eeeflDcKyZjAlovHoo4/GWyE33XRT2GijjWruJrv30ksvDdNMM01YaKGF4vERJB46dGgYNWpUfBxrlnGsU045ZX2HIEmSJNVx2GGHxSzfd999N/Ts2TP2aWecccbw6quvxj4nGcK9e/eueP1f+s0EXrHjjjs2+SfQt2/feJtlllliwJn9Z0LlZ599FkaPHh1ff+GFF47XDZImLQPAkiRJkqSKsL5uhw4dwhlnnBEHebiBQCkZs/vtt1/e7RJk5XkgoJtrtdVWi5nF6QaCrpTNO/7442MpunwYcErbTVKmb+7rTDvttLU2wTprlHYeNGhQLJuXxTa32GKLWPqOwLAkSZJUCbKA77nnnnDOOefE/z7zzDNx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lr3tGPz94/8yuCVJkqTmYmJz2RGpAK+lJElSS2MfW1JiAFj1ovzwvvvuGy6//PJw7733ho8//jhmxk411VQxOEnwdKONNgrvvffeJC2T3FAEfBdccMFYvnqLLbaIWbZk++KQQw4J22yzTfw3a+8OHTo09OvXL5x99tmhT58+Yc0114xr8f7555/hq6++CgMHDozr9PI+VRIAvvHGG8MVV1wRllhiidCtW7e47b/++it89tlnMbA8ceLEWBJ6rbXWauhhS5IkSZIkSZIkqYoZAFZJjjnmmPD777/HUs+DBw+ON0w99dRhjz32CKeeemoMULYkZPHedddd4YILLohB1u+//z7eQDA3adOmTbjsssvCSiutFIPgZOPeeeedtQ51uummCz179gwbb7xxRW8BAfSXXnopBte5ZbHtXXfdNZx88slxXyRJkiRJkiRJkqRC2kwktVDNEhmg//zzTwz6zTDDDPXuIx/l2LFj4+N4fDZYSIlislWR1r7NhzLPmH766WuVeU5GjRoVs11ZN3fWWWcNyy+/fOjYsWO8m9dmH6addtqYHZxV33aLGTduXPj3339jsJls5Fzp2PK9T7x/vI+lvIc8dvz48fEYeB1eL58hQ4bEjGDWBeZ96tKlS1hqqaXyfkbF9i0Xr/v555/HktQ//vhjvJuS08suu2wsRV2pP05dxxLQkiRJan7adghtz3yhSfeL/jjXMOjUqVOdpVykYryWkiRJLc4k6GOr+nkdVR3MAG7GCKRyKxVBzkLBXbJdiwV+k/oew6DJpptumneXigWp69tuMQRZiyl2bASic4PRhZT62EUXXTTeSlHq+w4+P9YlTmsTS5IkSZIkSZIkSeWaotwnSJIkSZIkSZIkSZKaJwPAkiRJkqQWi2VcKFHW2NISMQ3BMjyuuiRJkqSWJi0n2ZywTywV2RAsNym1FpaAliRJkiS1KGPHjg2XXXZZeOihh8J3330XpphiitC1a9ew6667hj322CMur1KJMWPGhGuvvTY8/PDDYdiwYTF427lz57DRRhuFo446Kswyyyz1bvbFF18Mffr0CQMGDAi//fZbmHrqqUOXLl3CqquuGg4++OCwwAIL1Gzjhx9+CPvtt1+920S7du3CHXfcUdJjJUmSpHINHTo0XHzxxeGll16K/eLpppsurLLKKuGwww4L3bt3L3dz4YEHHgi33nprSc/bcMMNw0EHHVTnsZ9//nno3bt3eOGFF8LPP/8cl3FkCcWddtop7LXXXnEJxmL+/vvvuA/syyeffBL++uuvuJQl21hzzTXDscceW/ISklJLYwBYkiRJktRijB49Omy55Zbhs88+i4FfBm+YyT948ODw3//+N7z22mvhuuuui/eVY+TIkWH77bePg0yYf/75w/TTTx8Hwm655Zbw+OOPx4DzfPPNl3ezZCMcd9xx4c4774z3E4Tu0KFDDFZ/9dVX8bb66qvXCgAzADVw4MCSdnOxxRYr6XGSJElSuehD77bbbjHLlgDp4osvHkaMGBEnN/bv3z8GhnfccceyNstEzVL7uuuuu26dbRP0ZbIkff1pppkm7hN9awK5p556anj++efDbbfdFidc5sNky5133jleJ4DHdezYMV5PDBo0KN4IbhNUlqqRZ7YkSZIkqcUgyErwd+65544DPmT+4rnnngsHHHBADNRef/314cADDyzrmA455JAY/J1zzjnDzTffHJZeeun4/B9//DH85z//Ca+++mrYd999wzPPPJM3uHzaaafF4C+ZEuzjDjvsEAPAZBF/++23cb/mmGOOWvvUqVOn8OSTTxbcTwbg2A5lrglOS5IkSY2NqjX7779/7HtuvPHGoVevXmHGGWeMfdALLrggXHPNNeH4448Pyy+/fJx8WSr6sWTZFkJw+cILL4x962222abWw5icSUYwwd/11lsv7lOqxvPOO++EffbZJwamef5JJ51U5yVSP/rTTz+NEzjpq6+zzjoxCMxxDRkyJGYF15dBLLVkbSa6IJFU1f44dZ0Q/vi1qo9RkiRJLVDbDqHtmS+UtePM9k/ZAQzYrLzyyrWeT/nmM888MwZe33333Tibf9SoUfExBFsLDfC8/fbbYfPNN4+PI6jMIFMWQWBKOP/xxx/hqquuCltttVWt+3n+FltsEYO9t99+e94Mhkrcf//94dBDD40DVRxPKSWo1Xi8lpIkSS1OBX1sllYhkMpkxVdeeSVmAGfR92V5k6233jpceeWVjfaW7L777nESZ48ePWqq6CTnn39+uOKKK0L79u3D66+/Hv+bxZItBIiZfPnWW2+FWWedtdb9BK4vv/zyuJzLU089FWafffZG2+/WYMKECSVdR6l5K68mliRJkiRJk8mjjz4aX5lyyLnBX+yyyy6xPNyvv/4aB69KRXYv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irH/3bp1axGfiSRJklq27bffPh4A5ZZZBiWLJUxuuOGG+Cce16ZNm1r3kzWc+thkERfCEif33XdfvHuHHXaos51yUKr6hBNOiE/Zdddda5WxxiyzzBJ69uwZ/33llVfW2TRrEF9//fXx7+utt16YaioL5ao6eWZLkiRJklqEWWedNRxyyCHhoosuCqeeemoM6m688cYxu/aWW26JAVQGpbgvd3CKx5x33nnxOFm7LLd8HYNDH374YRwEmmeeeWI2BBkDffr0iX8nO4DBremmm67Oe0VW8G233Rbef//9+O9TTjklLLXUUuHXX3+Nz+/Xr198DuuUFSrrPHbs2PDwww/Hx5n9K0mSpEllq622CjfeeGMYNGhQ7IeeddZZsS9LFRv+/e2338Yga75lUj744IOaPvbee+8dy0nn88wzz4RffvklZuamgHN9dt999zD//PPHEs+s60vff8CAATF4y7YWX3zxcNJJJ+XdzIknnhizhF955ZVw0EEHhYMPPjheA1DOmmuC7777LrRt2zYcc8wx9e2G1GIZAJYkSZIktRhHHHFEGDFiRLjjjjvCaaedFm8JA05nnnlm6NGjR9nHQ4D40UcfjbdcBISvuOKKsOyyy+bdLgNZBHoZpGIQbJdddqn1ONYVO+qoo8Juu+1WcL8ef/zxWGqawPPWW29d9v5LkiRJlaCvymRKsmkHDx5cp89K8PfWW28NM888cyWbj6iUA/rpbK8UVP157rnnajKQs9gOkzPbtWuXd1MLLrhguOmmm2Lwl0mWaaJl0qFDh3DdddeFhRZaqJRdkVqkNhOpjyWpav1x6joh/PFr1R6fJEmSWqi2HULbM1+oeOdff/31mjJ1lG2jbDIZCwsvvHDNNinfPGrUqPj/7du3jwNXIMs3+zhQupl1z8gq+P7772MJu86dO8e1hDfZZJOCmbtZ//zzT3jkkUfidihNN+2008bMBLIc6lsvjcGtoUOHxtckC0OTn9dSkiSpxWlAH5syzffff3946aWXwo8//hj7z6zVS8nmmWaaKe9bwdIqL7zwf336fffdN28GMCEoMozpK6+++uoxu7gU9I3pIzPBkv1hoiTrB1MBiO2Ugj4+wee33347jB49OgZ+u3fvHo+J41N+2euoTp061ayprJbFALBU5Ry0kCRJUrPUgMGpUjlwoYbwWkqSJLU4k6CPrerndVR1mKI6DkOSJEmSJEmSJEmSZABYkiRJkiRJkiRJkqqEAWBJkiRJkiRJkiRJqhIGgCVJkiRJkiRJkiSpShgAliRJkiRJkiRJkqQqYQBYkiRJkiRJkiRJkqqEAWBJkiRJkiRJkiRJqhIGgCVJkiRJkiRJkiSpShgAliRJkiRJkiRJkqQqYQBYkiRJkiRJkiRJkqrEVFVyHJIKaNO2fZjouyNJkqRmhn6q1Jx5LSVJkloa+9iSkjYTJ040NiRJkiRJqjoTJkwIo0aNisfVqVOnMOWUU1bdMUqSJElSY/I6qjpYAlqSJEmSJEmSJEmSqoQBYEmSJEmSJEmSJEmqEgaAJUmSJEmSJEmSJKlKGACWqtTIkSNjrX6pJeLc5Rz2PFZL5nmsls5zWFJrZR9ULZW/3aoGnsdq6TyHJTUXUzWXHZHUuP7999/G3aA0iXkOqxp4Hqul8xyW1BrZ9qkl8/xVNfA8VkvnOSypOTADWJIkSZIkSZIkSZKqhAFgSZIkSZIkSZIkSaoSBoAlSZIkSZIkSZIkqUoYAJYkSZIkSZIkSZKkKmEAWJIkSZIkSZIkSZKqhAFgSZIkSZIkSZIkSaoSBoAlSZIkSZIkSZIkqUoYAJYkSZIkSZIkSZKkKmEAWJIkSZIkSZIkSZKqhAFgSZIkSZIkSZIkSaoSBoAlSZIkSZIkSZIkqUoYAJYkSZIkSZIkSZKkKmEAWJIkSZIkSZIkSZKqhAFgSZIkSZIkSZIkSaoSBoAlSZIkSZIkSZIkqUoYAJYkSZIkSZIkSZKkKmEAWJIkSZIkSZIkSZKqhAFgSZIkSZIkSZIkSaoSU1XJcUj6/02cODH8/fffYcKECWH8+PFhyimn9L1Ri8P5yw2ex2qpPI/V0nkOqxp4HjetqaeeOrRp06ZpX2QS8lpKLZ1tnqqB57FaOs9hVQPP46Y1qa6j2kzkCkdS1SBY9uGHH1bN8UiSJElqnpZaaqkwzTTTNM+dq4DXUpIkSZKa2qS6jrIEtCRJkiRJkiRJkiRVCTOApSqTypZJkiRJUlOaVKXLJhWvpSRJkiQ1tUl1HWUAWJIkSZIkSZIkSZKqhCWgJUmSJEmSJEmSJKlKGACWJEmSJEmSJEmSpCphAFiSJEmSJEmSJEmSqoQBYEmSJEmSJEmSJEmqEgaAJUmSJEmSJEmSJKlKGACWJEmSJEmSJEmSpCphAFiSJEmSJEmSJEmSqsRUVXIcUov1zTffhCFDhoQxY8aEtm3bhoUWWigsuOCCjXI8EydODF988UW8/fHHH2GmmWYKiy22WOjSpUtJ2//333/Dp59+Gr766qswbty40L59+7DEEkuETp06lfR8tQ7jx48PH3zwQfj+++/DhAkTwmyzzRaWWWaZ0K5duwa/Ad99910YNmxY+Omnn+L5yDk8//zzhwUWWCC0adOm4Pb5Pv3444/1vv4cc8wRpp9++nofp+rH+fvxxx+H3377LcwwwwzxPFtkkUWKnmf1GTFiRPjzzz+LPmyqqaYK88wzT9HH0JYPHTo0fPnll2Hs2LHxe7D44ouHOeecs75dUCvy999/h48++iied7TLs8wyS2yLZ5555orfheHDh4d//vmnpOdPPfXUYe655671WPoeo0aNqvf5s88+e6P8Zqjlo73j9/v333+PB0Ofk/5xY2lov5s+yWeffRbP7RlnnDF07dq13jZcTefnn38OH374Yfj111/DtNNOG9sgfh+nnHLKRnlR2tPBgwfX9A3ofy688MIl9w2+/vrreC1Fv5TzhX7FfPPN1yj7purA9Q1jAZwr9Bm53l5yySXj9VRDcf3EOMAPP/wQ+wX0b/mOLLroorH/WQiP/fbbb+t9+Q4dOsSb9L///S8MGjQotsnTTDNNHG9i3Ii+YaXYFtutD9dRxc5nMKbwySefxLacPgVtOeNuxcYT1LrQFnO9TT+P622unziHO3fuXPEbwTUQ/cVSMf6QPSe5tqPfWh9+Nzp27Fjfw9RKjB49OvaLuaZq7HPjl19+iWO/qd8911xzxe9Jqf1uvhOMubGPjMPSJ+ZaaoopzE9tagaApcmEga1bb701Np65CADvu+++DfoR54LvxhtvjB2YXN26dQt77LFHvAgshE4yz2fgI9dqq60Wdtxxx9i5V+v2/vvvh9tuu61Ox5aLsC233DKsv/76Zb9BBJEfeuihMHDgwNixyIfA7W677VZwsgQXoLfffnu9r33ooYfGQRa1XkxuueOOO+L5losBBdriSie99O3bNw68FUMw96KLLir4EDrJtMUE4nKtsMIKYdddd3USg+KgVp8+feLFVNZdd90VNtpoo7DZZptVNMh17bXXxgG4UtAun3766bUeykDKNddcU+/T99prr7DyyivX+zhVJ9q3t956K/6XG+1ysv/++4fll1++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njmWXOZ23nnnxaBNIQSNhw4dGjMP2SZZxZVabLHF6jz/8MMPD/vvv3+48cYbYznbO++8M+yxxx6VvoRUtW666aYY/CXY+9xzz8Uyy1lzzTVXLOnMjeBrMel7ff7558fvH21CpWhHFlpooVpP53u9/PLLhy+++CKWjycbeNZZZ630JaoGZfcbU2NvT5IkSVLTMgAsSZIkqWKs95vstttuRbczzTTTxFshyy23XFhiiSViRiGB5I033jgGoBoLaxKz1ijBLUrWvvDCCyUHgP/6668YnAbrFLMOKlmNBMcohUs56V133bXWro4fPz5mMn/88cfh999/j5mUa665ZgyIlYKAFs8nwEZmI0G3VVddtSYDMteYMWNidvM333wTRo0aFdq1axfX9F199dULlt6V8knf627dutUJ/ubq3Llz0TfxqKOOit/nX375JX7/0hrejYWA8sknnxz22muvWBb+lVdeqcn+rw+ZznxXqFbAmsa0Cy+//HL44IMPYjnqrl27hp49e4Zpp50276b47nNc7du3j99PytDz+pS8Zx30rbfeOrYXWTznxRdfjO0H5arJ0GV99Ox65oXQDjFBhgksfN9pU1j7mO84bVIW7QAVGGaZZZa8bQb7yrY41tGjR8e12Webbba4DjPtcK76tpdQzvvNN9+Mpf95XwjOr7jiigXb8h9++CHeOP75558/bmbAgAFxaQAmDHF8fAa5a8dLkiRJKs4AsCRJkqSKZdfsHDt2bMXbSc4555zwyCOPxAAKGbq5QdWGIiAx55xzxuBLfZmLWQR/Uxbk8OHDY5nZq6++OgZRQKA1u6+33HJLLGVNcCkXpanJQu7YsWPewyG4c+ihh8YAdS4C4tttt124++67a+4iEESp15deeikGnXN16tQpZkbuuOOODX371Eqk73VjfKf5zlFC+oQTTojnIec252RjWnLJJWs2V873+rrrrgunnHJK6N69e+jbt2/8HhHAzGJyx+233x7WWmutOrt86qmnxgklO+ywQwxy81+qIiQEVFMAmLWUDzvssPjdzV0zmbaANmWfffYp+LZceeWV4cwzz4xB61wEednHjTbaqOYuSjZTovs///lPfG4WE0uofvDll1/mfT3KbBPwza6nXGx7+OSTT+L+MwklF58PbR7vc64rrrgitvu8vywTsNNOO8UgehbvI78H6623XsH3R5IkSVJtBoAlSZIkVSybzXrppZeGa6+9NmbaVopAKpnEt956awyuEFCZeuqpK91cHQRsydgDWX+VOOaYY0K/fv1iMIPMO4I5ZLAl7DflsLHKKqvE9YY7dOgQPvvss3DbbbeFBx98MHz++ecxSy53H8h822CDDWL2IPcRkCLwTHYfQeinn346rl2cRZbcM888EzPlyCTkM+E9+/rrr2M29VdffRWDKmQxpnWRpWLS95o1dh9//PGwySabNOgNI/BJoI/sV74buQHJhsoGRSv5XjOJguApEzaOOOKIGLT99ttv40QOAqFUIyAzmGzWfAg6r7/++jFgvvPOO4d55503HutMM80UH077QAllvvdkulI6m0xbJmzw3X3++efDvvvuG8aNGxcOOeSQOi/BuuqsfwzayM033zxOZCHDl2xttsH3vRQcD8dKVQLaDPaFIDevzeSWd955J67vnBukLobzhLaQtpWMbNpwSnXzWgSmP/roo1i+m4oJVDHIh/2h7eM5rOFORjZtF2u38/mSTc3kGDKtJUmSJNXPALAkSZKkijHoT7CErDcCFAQwCdoS7CBYUkpZ01xnnHFGzJIbNmxY3CYZbI2FYBaBDmSzBstB8Jf92m+//eo8jQBHKnFLkCt334899tiw8sorxwxnHnfuuefWbIP9IruX4C9rGD/55JMxkJSL0qhZlHqmpGyPHj3qPJasQgJK7O/RRx8dtthii0Ytq63qRDnl3r17hwkTJsRzhgDwZpttFic9EIDMZoaWYvrpp4+ZtgcddFDNuZjK/TaG++67r2YzlXyvCSySRct3i7LPCeWryUzl+0qA9r333su7u/3794/PI3iaL0BJZizBX4KaZOoTcE1Ys5jS2Pw3fUez95OZnIK/vIenn356ne8w6zVTcrkUbI9gK20MweN8AXP2tZzPmIAtwV+Onezd+eabr2ZXyPzmPeQ93n333eNvRW65avDe8R6SSdylS5da78+yyy4bg/TXXHNNzBaWJEmSVL/GW1BLkiRJUqtDkOCBBx6oCeZQPpVSqAz4kwnGur6Uf82WRa0PQc8DDzwwPowgKRmuDUXmL5m3BHHAfldaXpogbb7gL8huJHNum222yRu4nmeeecL5558fH0v52VRCGn369Kkpu8p7mi/4C9bTzCIAnC/4CzKBe/XqFQPxBNRzs4elfMhOvfnmm2PWOEFgyrJzzvN3vtdku5LRy9qxpeK7R1Yo6/SSJd8YCGSyLfYV7B9tTiX47maDvyBzPwVf+e4Q6C2EfcgX/CVo/Nhjj8WnUdkgG9xNqCrAhBkygikpnZWqCZCFTAnofOuis5+8t6Wg/D2YiFIoW5ptlVrJgUk/ZAyDSS/Z4C9mnXXWms+Hdc05lwrh2LPBX5CNTrlqMNFFkiRJUmkMAEuSJElqEDLJKPHJ+p4EJ1OAgsARwQ+yUJdYYomYTcffSnHSSSfFwCalVdluuXhNMpO5EUAg0EEJUUqxEtigXHVusKdUlDfNhyy8tHYlmW6FpHK6ZMx9/PHHNQ979NFH478JrqV1Qyvx119/xfeNkrCUUOWYU9CJz0kqRcrWZO1XJi4kTMgg0/3www+PJYSZrFAKsj4JYIL1XMmqLVfPnj1rvtfsEyWWU4CUICjlhksNXGbRZu2yyy55d4dA6SKLLBLv47jzIbO3UGnjhx9+OD6FjGcqJuTDPqf1e7Pr31I2nhsoo90YUuY11RAq+QxyUX4aBHrJEs+HzHF+A/Dss8/mfQzBcypH5JNdf12SJElSaSwBLUmSJKnBCLASEOKW1qWknCpr1pI1R6YrmagEWi6++OJ6X2+22WaLAWMCRpRHpXRsx44d631ewpqR2XVBQRlaMpPJSC6UMVsKAt75fPDBBzXrZhLMZc1QpLU0s/8lGPbPP//EdUZTcCMFZwk4lYtMzEsuuSTcf//9cT3ObGZxFkFqqVRkczJZghvrw/KdZu1qsunJ5mQSA2vIsoYt36367LjjjnFyBtm0VApIkx5K9eWXX9Z56Oyzzx7Xtj755JMrXh+WoGharzefbt26xUAs5YnzKdQmgKoIoO0j07dQm5C+/7QJSXbCRiXtQj4EuqmswMSQZZZZJgZn11133bDGGmvEAHW5Zftpb8C28mUnJ2RmM+GlUDWIQhUP0KlTp/jfxqgGIUmSJLUWBoAlSZIkNSpKxBJQ4Mb6jwSMyHolWETZWIIgnTt3rvc1WQ/z6quvDj/99FMsm0zgqFQ8d88994wPJygx44wzhjnmmCPv2pPlIjM5n+wanDfeeGNJmx07dmzN41I5XdYiLQeBuTXXXDNm/HKsrNFKRiIBrbSOJyVo2T/K70qVIOOWG+XNL7jggpiZz/eMrH6Cr9nM1ULIdGUNV9oDzklKBxfKnM3niSeeqMlmp7w5Wb8EgBuK7RST7mdySz6F2gSkdoGAOZM06pOvTeB7TLvaGGh7ycJlffK33norts/cwCSZbbfdNgaIs1nfxaT3pL73ME3gKfQe5lsXOElZ3WkSjSRJkqT6GQCWJEmS1KTIXCOgcPDBB8cA5KuvvhqDDPUhgHniiSfGIBNrS5JdXCqCHEsuuWSpD28UrJeakPVcaH3NLEroJgRfxowZE8aNG1fW/pApTfCX433ooYdqbTMhyzgboJYagokGnHdk+FMC+I033oilx7PfgUJYy5YJC2TIM0EkZcqXgnLupa51W44///yz6MPT/XxHy5Xek8033zyccsop9T59mmmmqdUmgCA7bSdB78awwgorxLV7ycZ94YUXYvCe9XVHjRoVy2gTICb7uJTJKNNNN13cpaZ8DyVJkiSVzwCwJEmSpCa30kor1bwGmcClIkuNTMNvvvkmnHHGGWGDDTYo9amTXLaEKUERgizloNwuZVkHDx5c8tMIDJFJCbKkswHlhKy5bFlZqbHwvSYAzHlIZmep2bjnnXdeXO+VwCNZvZPbsGHDYtn0QiWMP//887iLrFNbrtQuUJK+kjYhoV2gzHJjSuukMzmH47/vvvviGuesIX755ZfXrNlcTHpPhg4dWvRx6f4uXbo05iFIkiRJKmAK3xlJkiRJTY3MsoT1fUtF9txpp50WH37LLbfEdTibqyWWWKJmrco77rij7N1ce+2143NYF7XULGCCbmReghLX+RBkS+WlpcaUvteUKK6vBHAWZZ833XTT+CfWAp7cpX1ZW7ZQJjIl6CmVjHLKVSeUwgcZt5SBLsfyyy8fy9fjnnvuKeepZSP4zXrOqTrDhx9+WNI2COSDtYALBYGZ9PPaa6/Fx6XHS5IkSWpaBoAlSZIkVYzyoVdddVXR8p8EM88999z4GqzzuMYaa5T1eqzlS6baP//8U9IampML61Qedthh8eWvvfba8NJLLxXdle+++67W/QcccEB8fyjVfMQRRxR8Lpl6CWWyU4lZyk7n4r2nVK9Ujl69eoXnnnuu6FPISL3rrrviY/hOl1uemDaBoOOgQYPCU089Vc7uNYmTTjop7xrZBKgpv0wgdssttyz7tVkzmSxZvrd777130ckdvA6ZwgnloPfbb7/4v3wm77zzTkntQjG57U4uAt5Igef6EMifddZZ48OOO+64vMF8SvmnEuE777xzfZuUJEmS1AgMAEuSJEmqGCWLDznkkJh9SqCib9++YeDAgeGTTz6Ja0pecsklMTM2ZX8deeSRNcGCUpFdeNZZZ8WHl1M+enI45phjwiqrrBLGjx8fevbsGQMib7/9dtxvAjvvv/9+uO6668J6661XkwGZzD///DXHef3114eNNtoorsXJe0xQ5s0334zbY/3UhIBxyqRkfVGC8ZTL5vUIqhGY47Po1KnT5Hg71EKRrbr++uuHrl27hpNPPjmWGSdQ+8EHH8SSzUx0oPzz77//Hr+flGcvF+tS77TTTs3ie03par6nm2yyScz2/e233+L3hjbthhtuiPtIG9SuXbtyDzMGcW+99db4XSXLeMUVV4zr7H711VcxM5/vK9/z448/PrYBjz/+eK3XOP300+Pax6yxS5WAc845JwbfeS5rf/fr1y9suOGG4cYbbyxp3w488MCYydy7d+/w3nvvxbaCbdE2UQqakt5In019KHd/6aWXxoexBvnWW28dfwPYLufLXnvtFdszcCzlVICQJEmSVDnXAJYkSZJUMQKLZKESQCAAUSgIQaYfQSPWqa0EZUlZP5MgTXNGsIfAK1nLDz74YLjoooviLZ8ePXrU+fMJJ5wQMwUpe8128mVGkg2dRWYgAZfhw4fHYDy3pG3btjEoT9AoW4ZbKoa1pAnsUnKdc6eQWWaZJQb3spMSykFQlQAmma+TE4HX/fffP2bhd+/evc6usBb54YcfXvEurrPOOuHJJ58Mu+66a/j444/D7rvvnndbtJO0p1lk4jKZZquttorfcwLy3HJxfykot/3GG2/EWz7sA4FaJqCUinWDmahC+0UQmFsW1RGOPvroGOSWJEmSNGkYAJYkSZJUMTLSyGyl/DA3Mr6+/fbbMHbs2DDDDDOEueeeO2a87bDDDjGLLR+CIauvvnpYcskli+4HZZVZHzch8yyLwEVaL7iStTqLIUMwbbu+LEACOA888EAMsBDcImhNWWcyAMmUXm655cIWW2yRN9AESs7yfrHmMZnTBFZ4zS5duoS11lorrtOZxXtMJt8VV1wRy/aSeUdgjkxkAloE8/iMRowYkfd9IauYz2vxxRev8xawL2QzL7LIIhWfI2p5CPpShpzM1Ndffz1mwzKBYMKECfH85nzgXNxuu+3CzDPPXOcAmQiRvi/FvtcEXjnP09qx8803X51tcV6mbXXs2LHJ3kzKMy+zzDLhmmuuie0YGbdkQO+zzz4xwzafzTffPJZ3rq/tAln/X375ZVwfnCzbYcOGxQxq3k++o7SllJimrcnFd5+sbCaVcBsyZEj8znbu3DkstNBCMfjL9rNoJ9gvMrWzmBBCW02JegL833//fTxWMnNpq5m8ku94Cm0vIcBLNQIypqlWQDvEucE6xmQB8998CI7TNub77BMmvXAO5Lb5kiRJkgprM5Hpn5IkSZLy2vra78OPv0+omndntnZThgcOnKNqjkeqxLheO4eJY36u5KnNUpsZZwnTH3lns9y35uzss8+OpdPJ+iVoKUmSJEnVwgxgSZIkqQiDpVL1MVgqSZIkSapmU1TzwUmSJEmSJEmSJElSa2IAWJIkSZIkSZIkSZKqhCWgJUmSJElSq7PwwguHTTbZJCy66KKt7tglSZIkVbc2EydOnFjdhyhJkiRJkiRJkiRJrYMloCVJkiRJkiRJkiSpShgAliRJkiRJkiRJkqQqYQBYkiRJkiRJkiRJkqqEAWBJkiRJkiRJkiRJqhIGgCVJkiRJkiRJkiSpShgAliRJkiRJkiRJkqQqYQBYkiRJkiRJkiRJkqqEAWBJkiRJkiRJkiRJqhL/H0Gc40P1qhg9AAAAAElFTkSuQmCC" alt="Figure 1: SNP recall and precision by filter set">
+    </div>
+    <div class="figure-caption">
+        <div class="figure-caption-title">Figure 1: Per-Sample SNP Recall and Precision by Filter Set (filter sweep; 50 benchmark samples; unphased genotypes at the sites each filter set keeps)</div>
+        <ul>
+            <li><strong>nonPAR:</strong> the original and interim filters lose 45 and 32 points of recall against the unfiltered callset; the final filters lose 3, with precision 3 points above unfiltered.</li>
+            <li><strong>PAR1:</strong> the three filter sets are equivalent within about 2 points on either axis. Absolute PAR1 values in the sweep are pessimistic (see caveats).</li>
+        </ul>
+    </div>
+</div>
+
+<h3 class="table-title">Table 7: nonPAR SNP Accuracy by Sex (filter sweep)</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Filter Set</th>
+            <th>XX Recall (n = 23)</th>
+            <th>XX Precision</th>
+            <th>XY Recall (n = 27)</th>
+            <th>XY Precision</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Unfiltered</td>
+            <td class="num">94.0%</td>
+            <td class="num">91.2%</td>
+            <td class="num">96.8%</td>
+            <td class="num">95.7%</td>
+        </tr>
+        <tr>
+            <td>Original filters</td>
+            <td class="num">49.3%</td>
+            <td class="num">92.8%</td>
+            <td class="num">52.4%</td>
+            <td class="num">98.5%</td>
+        </tr>
+        <tr>
+            <td>Interim filters</td>
+            <td class="num">62.2%</td>
+            <td class="num">93.6%</td>
+            <td class="num">65.2%</td>
+            <td class="num">98.6%</td>
+        </tr>
+        <tr class="recommended-row">
+            <td>Final filters</td>
+            <td class="num">91.3%</td>
+            <td class="num">94.5%</td>
+            <td class="num">93.6%</td>
+            <td class="num">98.5%</td>
+        </tr>
+    </tbody>
+</table>
+
+<h3 class="table-title">5.2 Where the remaining nonPAR recall goes</h3>
+<p>The final filters sit 3.0 points below unfiltered nonPAR recall, which acts as an upper bound there because nonPAR call rates are high. Single-threshold tests show no further change worth making: relaxing AoU call rate gains 0.2&ndash;0.3 points of recall with about a third of the added calls false; AoU depth, AnVIL call rate and AnVIL GQ each move recall by less than 0.05 points. Switching off every adjustable AnVIL threshold in nonPAR recovers 1.7 points over the original thresholds (most of it the depth change already adopted) and every adjustable AoU threshold 0.9 points at a cost of 0.5 points of precision. The rest is held by rules outside the specification (AoU's <code>LowQual</code> and <code>NO_HQ_GENOTYPES</code> flags, AnVIL sites with no high-quality genotype) and by sites that fail in both cohorts; these two have not been separated.</p>
+
+<h3 class="table-title">5.3 Phased panel: precision, recall and phasing</h3>
+<p>Three panels were phased with Beagle and scored with <code>vcfdist</code> on the same 50 benchmark samples, after multiallelic splitting and left-alignment: the panel built with the original filters, and the AoU+AnVIL and AoU-only panels built with the final filters. Scoring the final panels before and after normalisation gave the same results to within 0.1 point on every measure, so normalisation is not a factor in any comparison here.</p>
+
+<h3 class="table-title">Table 8: Phased-Panel SNP and Indel Accuracy (<code>vcfdist</code>; AoU+AnVIL panels; 50 samples)</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Panel</th>
+            <th>nonPAR SNP Recall / Precision</th>
+            <th>PAR1 SNP Recall / Precision</th>
+            <th>nonPAR Indel Recall / Precision</th>
+            <th>PAR1 Indel Recall / Precision</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Unfiltered (unphased evaluation callset)</td>
+            <td class="num">95.9% / 93.4%</td>
+            <td class="num">81.9% / 63.5%</td>
+            <td class="num">82.3% / 78.3%</td>
+            <td class="num">68.2% / 53.3%</td>
+        </tr>
+        <tr>
+            <td>Original filters</td>
+            <td class="num">53.3% / 97.7%</td>
+            <td class="num">79.5% / 85.2%</td>
+            <td class="num">32.2% / 88.8%</td>
+            <td class="num">58.8% / 72.3%</td>
+        </tr>
+        <tr class="recommended-row">
+            <td>Final filters</td>
+            <td class="num"><span class="gain-pos">94.5%</span> / 97.8%</td>
+            <td class="num">80.2% / 84.7%</td>
+            <td class="num"><span class="gain-pos">69.0%</span> / 89.4%</td>
+            <td class="num">59.5% / 72.2%</td>
+        </tr>
+    </tbody>
+</table>
+
+<ul class="finding-list">
+    <li>
+        <strong class="item-lead">nonPAR SNP recall rises from 53.3% to 94.5% at unchanged precision</strong> (97.7% and 97.8%). The phased panel is within 1.5 points of the unfiltered callset's recall and 4.4 points above its precision. Phasing, and the masking of AnVIL male heterozygous calls, cost nothing visible.
+    </li>
+    <li>
+        <strong class="item-lead">nonPAR indel recall rises from 32.2% to 69.0%</strong>, also at unchanged precision.
+    </li>
+    <li>
+        <strong class="item-lead">PAR1 is unchanged within a point</strong> on every measure, as the sweep indicated.
+    </li>
+    <li>
+        <strong class="item-lead">The sweep predicted both panels well.</strong> For the original filters it gave 51.0% nonPAR SNP recall against 53.3% measured; for the final filters 92.5% against 94.5%. The shortfall for the final filters is concentrated in XX samples (91.3% predicted, 95.0% measured), consistent with the penalty that naive phasing places on heterozygous calls in the unphased callset.
+    </li>
+</ul>
+
+<h3 class="table-title">Table 9: Haplotype Phasing Quality, Original vs. Final AoU+AnVIL Panel (50 samples)</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Stratum / Sex</th>
+            <th>Samples (N)</th>
+            <th>Original: Switch / Flip Errors</th>
+            <th>Original: Switch Rate (Switch+Flip)</th>
+            <th>Final: Switch / Flip Errors</th>
+            <th>Final: Switch Rate (Switch+Flip)</th>
+            <th>Informative Superclusters, Original &rarr; Final</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><strong>PAR1 &mdash; XX</strong></td>
+            <td class="num">23</td>
+            <td class="num">139 / 51</td>
+            <td class="num">0.421% (0.576%)</td>
+            <td class="num">133 / 47</td>
+            <td class="num">0.399% (0.540%)</td>
+            <td class="num">32,994 &rarr; 33,338</td>
+        </tr>
+        <tr>
+            <td><strong>PAR1 &mdash; XY</strong></td>
+            <td class="num">27</td>
+            <td class="num">136 / 73</td>
+            <td class="num">0.359% (0.551%)</td>
+            <td class="num">125 / 73</td>
+            <td class="num">0.325% (0.515%)</td>
+            <td class="num">37,934 &rarr; 38,429</td>
+        </tr>
+        <tr class="recommended-row">
+            <td><strong>nonPAR &mdash; XX</strong></td>
+            <td class="num">23</td>
+            <td class="num">21 / 19</td>
+            <td class="num">0.108% (0.205%)</td>
+            <td class="num">21 / 32</td>
+            <td class="num">0.070% (0.177%)</td>
+            <td class="num">19,482 &rarr; 29,920</td>
+        </tr>
+        <tr>
+            <td><strong>nonPAR &mdash; XY</strong></td>
+            <td class="num">27</td>
+            <td class="num">0 / 0</td>
+            <td class="num">N/A (haploid)</td>
+            <td class="num">0 / 0</td>
+            <td class="num">N/A (haploid)</td>
+            <td class="num">&mdash;</td>
+        </tr>
+    </tbody>
+</table>
+<p>Rates are per informative supercluster. In nonPAR XX samples the final panel phases about 50% more informative sites with the same number of switch errors, so the switch rate falls by a third; flip errors rise in count (19 to 32) but the combined rate still falls. PAR1 rates are slightly lower in the final panel. Median phase-block lengths are set by the truth set and are identical across panels (about 150 kb in PAR1 and 138 kb in nonPAR XX).</p>
+
+<h2>6. Marginal Contribution of AnVIL</h2>
+<p>An AoU-only panel was exported from the same filtered data as the combined panel and phased with identical settings. Both use the final filters, including the AnVIL-derived exclusion list, and were scored on the same 50 samples after normalisation, so differences can be tested sample by sample.</p>
+
+<h3 class="table-title">Table 10: AoU-Only vs. AoU+AnVIL Panel (final filters, 50 samples)</h3>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th>Metric</th>
+            <th>Stratum</th>
+            <th>AoU Only (N &asymp; 414,830)</th>
+            <th>AoU + AnVIL (N &asymp; 515,579)</th>
+            <th>Samples Better / Worse With AnVIL</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td rowspan="2">SNP recall / precision</td>
+            <td>PAR1</td>
+            <td class="num">80.4% / 84.6%</td>
+            <td class="num">80.2% / 84.7%</td>
+            <td class="num">recall 2 / 48; precision 44 / 6</td>
+        </tr>
+        <tr>
+            <td>nonPAR</td>
+            <td class="num">94.6% / 97.8%</td>
+            <td class="num">94.5% / 97.8%</td>
+            <td class="num">recall 2 / 46; precision 19 / 31</td>
+        </tr>
+        <tr>
+            <td rowspan="2">Indel recall / precision</td>
+            <td>PAR1</td>
+            <td class="num">62.8% / 70.5%</td>
+            <td class="num">59.5% / 72.2%</td>
+            <td class="num">recall 0 / 50; precision 50 / 0</td>
+        </tr>
+        <tr>
+            <td>nonPAR</td>
+            <td class="num">74.4% / 87.2%</td>
+            <td class="num">69.0% / 89.4%</td>
+            <td class="num">recall 0 / 50; precision 49 / 1</td>
+        </tr>
+        <tr>
+            <td rowspan="3">Switch rate / informative supercluster (errors)</td>
+            <td>PAR1 XX</td>
+            <td class="num">0.438% (149)</td>
+            <td class="num">0.399% (133)</td>
+            <td class="num">11 / 5</td>
+        </tr>
+        <tr>
+            <td>PAR1 XY</td>
+            <td class="num">0.350% (137)</td>
+            <td class="num">0.325% (125)</td>
+            <td class="num">10 / 7</td>
+        </tr>
+        <tr>
+            <td>nonPAR XX</td>
+            <td class="num">0.086% (26)</td>
+            <td class="num">0.070% (21)</td>
+            <td class="num">5 / 3</td>
+        </tr>
+        <tr>
+            <td rowspan="3">Switch+flip rate / informative supercluster (errors)</td>
+            <td>PAR1 XX</td>
+            <td class="num">0.658% (224)</td>
+            <td class="num">0.540% (180)</td>
+            <td class="num">&mdash;</td>
+        </tr>
+        <tr>
+            <td>PAR1 XY</td>
+            <td class="num">0.539% (211)</td>
+            <td class="num">0.515% (198)</td>
+            <td class="num">&mdash;</td>
+        </tr>
+        <tr>
+            <td>nonPAR XX</td>
+            <td class="num">0.220% (67)</td>
+            <td class="num">0.177% (53)</td>
+            <td class="num">&mdash;</td>
+        </tr>
+        <tr>
+            <td>Step 4 export time (5 Mb)</td>
+            <td>&mdash;</td>
+            <td class="num">1 h 26 min</td>
+            <td class="num">1 h 54 min</td>
+            <td class="num">&mdash;</td>
+        </tr>
+    </tbody>
+</table>
+
+<ul class="finding-list">
+    <li>
+        <strong class="item-lead">Phasing: a modest reduction in errors with AnVIL, not yet conclusive.</strong> Switch errors fall by about 10% in PAR1 (286 to 258) and from 26 to 21 in nonPAR XX; flip errors fall by about 20% (149 to 120 in PAR1, 41 to 32 in nonPAR XX). Paired per-sample tests do not separate the switch counts from no change (Wilcoxon p = 0.27 to 0.48 by stratum and sex); the flip reductions reach p = 0.022 in PAR1 XX and p = 0.034 in nonPAR XX, and not in PAR1 XY (p = 0.58). On 5 Mb and 50 samples the direction is consistent but the effect is small.
+    </li>
+    <li>
+        <strong class="item-lead">SNP accuracy: effectively identical</strong>, as expected for samples whose genotypes are in both panels. Recall is 0.1 to 0.2 points lower with AnVIL in nearly every sample.
+    </li>
+    <li>
+        <strong class="item-lead">Indels: the combined panel has fewer indel calls, and this is real.</strong> Indel recall is 3.3 points lower in PAR1 and 5.4 points lower in nonPAR with AnVIL, in every one of the 50 samples, while precision is about 2 points higher; each sample has about 2% fewer query sites. The difference is the same before and after normalisation, which rules out the scoring of multiallelic records as the cause. The two panels therefore do not contain the same sites or genotypes for these samples, although they were built from the same filtered data.
+    </li>
+</ul>
+
+<h3 class="table-title">Why the combined panel has fewer indel calls: the allele-count cap</h3>
+<p>The export step drops any site with more than 31 alternate alleles, a rule inherited from the original workflow and shared with the autosomal pipeline. In the combined panel that count is taken after AoU and AnVIL alleles at a site have been merged, so a highly multiallelic site can pass in the AoU-only panel and be dropped from the combined one. Comparing the two panels' site lists confirms this as the cause:</p>
+<ul class="finding-list">
+    <li>
+        <strong class="item-lead">273 positions are in the AoU-only panel and absent from the combined panel; none is in the combined panel only.</strong> Apart from these 273, the two panels cover the same positions.
+    </li>
+    <li>
+        <strong class="item-lead">They are highly multiallelic in AoU alone.</strong> 203 of the 273 have 17 to 31 alternate alleles in AoU; the other 70 have 16 or fewer, including 21 with 10 or fewer, where AnVIL must contribute 20 or more further alleles for the merged site to exceed the cap. That last group has not been examined individually.
+    </li>
+    <li>
+        <strong class="item-lead">Nearly every sample carries a non-reference allele at them.</strong> The average benchmark sample has 223 fewer query sites in the combined panel, about four in five of the 273, which accounts for the 2% difference in query sites.
+    </li>
+    <li>
+        <strong class="item-lead">Calls at these sites are of low precision.</strong> Per sample, their absence removes about 79 true and 79 false indel calls in PAR1 and 58 true and 29 false in nonPAR, against an overall indel precision of about 70% and 87%. Dropping them therefore lowers indel recall and raises indel precision.
+    </li>
+</ul>
+<div class="note-banner">
+    <strong>Decision and consequence.</strong> The cap is left as it is, so that chrX is treated the same way as the autosomes. The indel rows of Table 10 therefore reflect a difference in site content between the two panels and should not be read as an effect of AnVIL haplotypes; the SNP rows are barely affected, and the phasing rows are computed over about 2% fewer informative sites in the combined panel. The original and final AoU+AnVIL panels were built with the same rule, so Tables 8 and 9 compare like with like. In effect the cap acts as a filter on repeat loci whose reach grows as cohorts are added.
+</div>
+
+<h2>7. Methodological Caveats</h2>
+<ul class="caveat-list">
+    <li>
+        <strong>The sweep measures genotype accuracy before phasing.</strong> It scores unphased genotypes of 50 samples at the sites a filter set keeps, for SNPs only. A site that adds true calls can still degrade phasing if its genotypes are noisy across the panel; Tables 8&ndash;10 are the test of that, and for SNPs they bear the sweep out.
+    </li>
+    <li>
+        <strong>PAR1 values in the sweep are pessimistic.</strong> The phased panels score 5&ndash;6 points higher in PAR1, on both recall and precision, than the sweep predicts for the same filters (original and final alike). Two explanations are consistent with this and cannot be separated with the data in hand. First, the evaluation callset is unphased and was phased naively for <code>vcfdist</code>, which penalises clusters of nearby heterozygous calls. Second, the unphased callset leaves low-call-rate genotypes missing, whereas Beagle imputes them, so a phased panel can recover calls the callset lacks. PAR1 sweep rows should be used for ranking only, and the unfiltered row is not an upper bound there; nonPAR is little affected by either.
+    </li>
+    <li>
+        <strong>Small offset against <code>vcfdist</code>'s own summary.</strong> The sweep counts 15&ndash;30 fewer true positives per sample than <code>vcfdist</code> reports for the same unfiltered callset (about 0.35 points of recall). The cause has not been traced; it is the same in every row.
+    </li>
+    <li>
+        <strong>Rebuilt earlier filter sets are approximations.</strong> They are reconstructed from per-site counts. The reconstructed exact test agrees with the stored p-values at all but 18 of 1,238,121 biallelic sites checked; samples without a sex label are absent from the rebuilt nonPAR counts.
+    </li>
+    <li>
+        <strong>The interim filters were never scored on 50 samples.</strong> Their phased-panel figures (Table 3) are from the earlier 10-sample evaluation and are kept only to show that replacing the precomputed flag did not fix the problem.
+    </li>
+    <li>
+        <strong>Multiallelic sites are filtered whole.</strong> The per-allele excess-heterozygosity test removes a site on its worst allele (Section 3.6). The per-allele counting has been checked against an independent implementation for biallelic sites only; for multiallelic sites it is the same calculation but has not been compared with a direct recount.
+    </li>
+    <li>
+        <strong>Allele count below 2.</strong> Such AoU sites are not densified, so the effect of the allele-count filter cannot be isolated by the sweep.
+    </li>
+    <li>
+        <strong>One 5 Mb region.</strong> All results are from chrX:1&ndash;5,000,000. The nonPAR portion is the 2.2 Mb adjacent to PAR1; PAR2 has not been examined, and neither have the X-transposed or ampliconic regions further along nonPAR, where an excess-heterozygosity filter is most likely to matter.
+    </li>
+    <li>
+        <strong>Truth-set limitations</strong> described in the previous report (long-read false positives in repeats, paralogous sequence variants in PAR1) apply unchanged.
+    </li>
+</ul>
+
+<h2>8. Implementation Status &amp; Next Steps</h2>
+<ul class="impl-list">
+    <li>
+        <strong>In place:</strong> <code>hail_in_wdl_optimized.wdl</code> with <code>Step1_2_Site_Stats.py</code>, <code>Step3_Filter_Rename_Combine.py</code>, <code>Step4_Densify_Export.py</code> and <code>Eval_Callset.py</code>; <code>filter_sweep.py</code>; sex inference from the VDS; final filter specification <code>both.excess_het_f=-0.3,anvil.nonpar.min_avsad=6</code>.
+    </li>
+    <li>
+        <strong>Deferred:</strong> the 31-alternate-allele cap at export is kept as on the autosomes. If the AnVIL comparison is revisited, the AoU-only panel should first be restricted to the combined panel's site set (the 273 positions removed) so that the indel and phasing rows of Table 10 are like for like; and if the cap is revisited, the choice is between applying it per cohort, to the merged site as now, or not at all.
+    </li>
+    <li>
+        <strong>Before all of chrX:</strong> confirm the excess-heterozygosity effect-size threshold on a nonPAR region containing known X/Y-homologous sequence; on the same regions, count the multiallelic sites removed because a single allele fails while another is common and well-behaved, and add per-allele masking at export only if that count is material (Section 3.6); check PAR2 representation; size the clusters from the 5 Mb timings (an optional Dataproc autoscaling policy is available in the workflow); decide whether to scatter the Hail steps within the contig.
+    </li>
+</ul>
+
+<h3 class="table-title">To confirm before circulation</h3>
+<ul class="caveat-list">
+    <li>Cohort sizes in the header are VDS sample counts (AoU &asymp; 414,830; AnVIL 100,749); the previous report quoted 413,353 and 100,565. Use whichever convention the report should follow, and the combined count in Table 10 accordingly.</li>
+    <li>The &ldquo;about 20 h&rdquo; baseline in Table 6 is the wall time reported for the previous version on 2 + 8 <code>n2d-highmem-8</code>; confirm it refers to the same 5 Mb region.</li>
+    <li>The 1,376 flagged truth SNPs and the &gt;92% figure in Section 3.1 are carried over from the previous report and its Figure 1, which is referenced but not reproduced here.</li>
+</ul>
+
+</body>
+</html>
