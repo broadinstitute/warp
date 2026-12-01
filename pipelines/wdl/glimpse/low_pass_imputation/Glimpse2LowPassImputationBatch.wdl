@@ -39,13 +39,13 @@ workflow Glimpse2LowPassImputationBatch {
         # used if none does); see SelectGlimpsePhaseMachineTypes. To use a different machine family, add
         # intermediate sizes, or add headroom by understating mem_gb, supply a different table.
         Array[MachineTier] glimpse_phase_machine_tiers = [
-            object { mem_gb: 4,   machine_type: "n2d-highcpu-4" },
-            object { mem_gb: 16,  machine_type: "n2d-standard-4" },
-            object { mem_gb: 32,  machine_type: "n2d-highmem-4" },
-            object { mem_gb: 64,  machine_type: "n2d-standard-16" },
-            object { mem_gb: 128, machine_type: "n2d-highmem-16" },
-            object { mem_gb: 256, machine_type: "n2d-highmem-32" },
-            object { mem_gb: 384, machine_type: "n2d-highmem-48" }
+            object { mem_gb: 8,   machine_type: "c3d-highcpu-4" },
+            object { mem_gb: 16,  machine_type: "c3d-standard-4" },
+            object { mem_gb: 32,  machine_type: "c3d-highmem-4" },
+            object { mem_gb: 64,  machine_type: "c3d-standard-16" },
+            object { mem_gb: 128, machine_type: "c3d-highmem-16" },
+            object { mem_gb: 240, machine_type: "c3d-highmem-30" },
+            object { mem_gb: 480, machine_type: "c3d-highmem-60" }
         ]
         # WDL-level retry-on-OOM: if the first phase attempt exits with a non-zero code listed in
         # glimpse_phase_allowed_return_codes (137 = OOM kill), the chunk is rerun once, this many tiers
