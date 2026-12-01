@@ -183,7 +183,8 @@ workflow Glimpse2LowPassImputationBatch {
                     allowed_return_codes = if SelectGlimpsePhaseMachineTypes.retry_machine_types[reference_chunk_index] != SelectGlimpsePhaseMachineTypes.machine_types[reference_chunk_index] then glimpse_phase_allowed_return_codes else [0]
             }
 
-            # A tolerated OOM leaves no success marker; rerun on the retry machine, where only success is accepted.
+            # A tolerated OOM leaves no success marker; rerun on the retry machine, resuming from the first attempt's
+            # checkpoint if it wrote one. Only success is accepted here.
             if (!defined(GlimpsePhase_Try1.success_marker)) {
                 call GlimpsePhase as GlimpsePhase_Try2 {
                     input:
@@ -193,6 +194,7 @@ workflow Glimpse2LowPassImputationBatch {
                         impute_reference_only_variants = impute_reference_only_variants,
                         call_indels = call_indels,
                         machine_type = SelectGlimpsePhaseMachineTypes.retry_machine_types[reference_chunk_index],
+                        checkpoint_from_previous_attempt = GlimpsePhase_Try1.checkpoint_for_retry,
                         cpu = defined_glimpse_phase_cpu_override,
                         docker = glimpse_docker,
                         allowed_return_codes = [0]
@@ -231,7 +233,7 @@ workflow Glimpse2LowPassImputationBatch {
 
 struct MachineTier {
     Int mem_gb                  # memory of the machine type, in GiB
-    String machine_type         # GCP predefined machine type, e.g. "n2d-highmem-4"
+    String machine_type         # GCP predefined machine type, e.g. "c3d-highmem-4"
 }
 
 task SplitCramManifestIntoBatchesOfStrings {
@@ -241,6 +243,8 @@ task SplitCramManifestIntoBatchesOfStrings {
     }
 
     command <<<
+        set -euxo pipefail
+
         cat <<EOF > script.py
         import json
         import pandas as pd
@@ -298,6 +302,8 @@ task ComputeShardsAndMemoryPerShard {
     }
 
     command <<<
+        set -euxo pipefail
+
         python3 << EOF
         import pandas as pd
         import numpy as np
@@ -339,7 +345,7 @@ task SplitCramIntoContigChunks {
     Int disk_size_gb = ceil(2.2*size(cram, "GiB") + size(ref_fasta, "GiB")) + 10
 
     command <<<
-        set -euo pipefail
+        set -euxo pipefail
 
         mkdir -p chunked
 
@@ -403,7 +409,7 @@ task BcftoolsMpileup {
     Int disk_size_gb = ceil(2.5*size(crams, "GiB") + size(fasta, "GiB") + size(sites_vcf, "GiB")) + 10
 
     command <<<
-        set -xeuo pipefail
+        set -euxo pipefail
 
         bcftools mpileup -f ~{fasta} ~{if !call_indels then "-I" else ""} --seed ~{seed} -E -a 'FORMAT/DP,FORMAT/AD' -T ~{sites_vcf} -Ob -o mpileup.bcf.gz ~{sep=" " crams}
         bcftools index mpileup.bcf.gz
@@ -442,7 +448,7 @@ task BcftoolsCall {
     Int disk_size_gb = ceil(3*size(mpileup_bcf, "GiB") + size(sites_table, "GiB")) + 10
 
     command <<<
-        set -xeuo pipefail
+        set -euxo pipefail
 
         bcftools call -Am -C alleles -T ~{sites_table} -Oz ~{mpileup_bcf} -o calls.bcf.gz
         bcftools index calls.bcf.gz
@@ -478,7 +484,7 @@ task BcftoolsNorm {
     Int disk_size_gb = ceil(2*size(calls_bcf, "GiB")) + 10
 
     command <<<
-        set -xeuo pipefail
+        set -euxo pipefail
 
 
         bcftools norm -m -both -Oz -o normalized.vcf.gz ~{calls_bcf}
@@ -516,7 +522,7 @@ task BcftoolsMerge {
     Int disk_size_gb = ceil(3*size(vcfs, "GiB")) + 50
 
     command <<<
-        set -euo pipefail
+        set -euxo pipefail
         bcftools merge -O z -o ~{output_basename}.bcftools.merged.vcf.gz ~{sep=" " vcfs}
         bcftools index -t ~{output_basename}.bcftools.merged.vcf.gz
     >>>
@@ -551,7 +557,7 @@ task SelectGlimpsePhaseMachineTypes {
     }
 
     command <<<
-        set -euo pipefail
+        set -euxo pipefail
 
         python3 << EOF
         import json
@@ -610,7 +616,9 @@ task GlimpsePhase {
         String machine_type
         # return codes Cromwell treats as success; if this includes an OOM code, check success_marker before using outputs
         Array[Int] allowed_return_codes = [0]
-        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + 10)
+        # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
+        File? checkpoint_from_previous_attempt
+        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 10)
         Int preemptible = 30
         Int max_retries = 3
         String docker
@@ -628,7 +636,9 @@ task GlimpsePhase {
     command <<<
         set -euo pipefail
 
+        # fetch the access token before turning on command tracing, so that it is not written to the task log
         export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
+        set -x
 
         cmd="/bin/GLIMPSE2_phase \
         --input-gl ~{input_vcf} \
@@ -641,8 +651,12 @@ task GlimpsePhase {
         ~{"--ne " + effective_population_size} \
         --checkpoint-file-out checkpoint.bin"
 
+        # Resume from this call's own checkpoint if Cromwell restored one (e.g. after a preemption); otherwise from
+        # the checkpoint handed over by a previous attempt that ran out of memory, if there is one.
         if [ -s "checkpoint.bin" ]; then
             cmd="$cmd --checkpoint-file-in checkpoint.bin"
+        else
+            cmd="$cmd ~{"--checkpoint-file-in " + checkpoint_from_previous_attempt}"
         fi
 
 
@@ -652,7 +666,16 @@ task GlimpsePhase {
         #We need to make sure that stderr is maintained since cromwell looks for oom strings
         #in stderr
 
-        eval $cmd 2> >(tee glimpse_stderr.log >&2)
+        glimpse_rc=0
+        eval $cmd 2> >(tee glimpse_stderr.log >&2) || glimpse_rc=$?
+
+        if [ "$glimpse_rc" -ne 0 ]; then
+            # Expose the latest checkpoint so that a retry on a larger machine can resume from it (see allowed_return_codes).
+            if [ -s "checkpoint.bin" ]; then
+                ln checkpoint.bin checkpoint_for_retry.bin || cp checkpoint.bin checkpoint_for_retry.bin
+            fi
+            exit "$glimpse_rc"
+        fi
 
         if grep -q "EOF marker is absent" glimpse_stderr.log; then
             echo "An input file appears to be truncated.  This may be either a truly truncated file which needs to be fixed, or a networking error which can just be retried."
@@ -681,6 +704,8 @@ task GlimpsePhase {
         File? imputed_vcf = "phase_output.bcf"
         File? imputed_vcf_index = "phase_output.bcf.csi"
         File? success_marker = "success_marker.txt"
+        # only present when GLIMPSE exited non-zero after writing a checkpoint
+        File? checkpoint_for_retry = "checkpoint_for_retry.bin"
     }
 }
 
@@ -699,7 +724,7 @@ task GlimpseLigate {
     }
 
     command <<<
-        set -xeuo pipefail
+        set -euxo pipefail
 
         NPROC=$(nproc)
         echo "nproc reported ${NPROC} CPUs, using that number as the threads argument for GLIMPSE."
