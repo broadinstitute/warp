@@ -36,7 +36,8 @@ version 1.0
 #     Give every filter set its own filter_tag: Step 3's combiner refuses to run if a finished VDS
 #     already exists at its output path.
 #   - Cluster defaults are 2 workers + 8 preemptible workers of n2d-highmem-8. If you change
-#     worker_machine_type, check executor_memory / executor_cores still fit it.
+#     worker_machine_type, check executor_memory / executor_cores still fit it. Set
+#     autoscaling_policy to let Dataproc scale the preemptible workers instead.
 #   - All bed files referenced in this WDL are UCSC bed files (as opposed to PLINK bed files).
 #   - This has not been tested on any reference other than hg38.
 #   - We HIGHLY recommend that the WDL do NOT run on a preemptible VM
@@ -115,6 +116,11 @@ workflow RunAoUAnvilMergeFilterAndQc {
         # Set to 'subnetwork' if running in Terra Cromwell
         String gcs_subnetwork_name = 'subnetwork'
 
+        # Optional: name of a Dataproc autoscaling policy (created beforehand in gcs_project and region
+        #  with `gcloud dataproc autoscaling-policies import`). "" = fixed worker counts, as set per task.
+        #  Applies to every Hail step; see RUNBOOK.md, "Autoscaling".
+        String autoscaling_policy = ""
+
         # The scripts that are run on the clusters
         File submission_script_site_stats     # Step1_2_Site_Stats.py (Steps 1 and 2)
         File submission_script_step3          # Step3_Filter_Rename_Combine.py
@@ -164,6 +170,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     gcs_subnetwork_name = gcs_subnetwork_name,
                     submission_script = submission_script_site_stats,
                     hail_docker = hail_docker,
+                    autoscaling_policy = autoscaling_policy,
                     region = region
             }
 
@@ -181,6 +188,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     gcs_subnetwork_name = gcs_subnetwork_name,
                     submission_script = submission_script_site_stats,
                     hail_docker = hail_docker,
+                    autoscaling_policy = autoscaling_policy,
                     region = region
             }
         }
@@ -203,6 +211,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     submission_script = submission_script_step3,
                     output_bucket = out,
                     hail_docker = hail_docker,
+                    autoscaling_policy = autoscaling_policy,
                     region = region
             }
 
@@ -220,6 +229,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     submission_script = submission_script_step4,
                     output_bucket = out,
                     hail_docker = hail_docker,
+                    autoscaling_policy = autoscaling_policy,
                     region = region
             }
 
@@ -239,6 +249,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                         submission_script = submission_script_step4,
                         output_bucket = out,
                         hail_docker = hail_docker,
+                        autoscaling_policy = autoscaling_policy,
                         region = region
                 }
             }
@@ -257,6 +268,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     submission_script = submission_script_eval_callset,
                     output_bucket = out,
                     hail_docker = hail_docker,
+                    autoscaling_policy = autoscaling_policy,
                     region = region
             }
 
@@ -328,6 +340,10 @@ task Step1 {
         String worker_machine_type = "n2d-highmem-8"
         Int num_workers = 2
         Int num_preemptible_workers = 8
+        # Name of a Dataproc autoscaling policy in this project and region. If set, the cluster
+        #  scales its secondary (preemptible) workers under that policy and num_preemptible_workers
+        #  is ignored; num_workers should match the policy's primary worker count.
+        String autoscaling_policy = ""
         Int time_to_live_minutes = 2880 # two days
         # Spark executor sizing, passed to the script. Must fit the worker machine type.
         String executor_memory = "22g"
@@ -347,6 +363,9 @@ task Step1 {
                                       boot_disk_gb: 10
                                   }
     RuntimeAttr runtime_override = select_first([runtime_attr_override, runtime_default])
+
+    # Fixed number of preemptible workers, or an autoscaling policy that decides it
+    String scaling_arg = if autoscaling_policy == "" then "--num-preemptible-workers " + num_preemptible_workers else "--autoscaling-policy=" + autoscaling_policy
 
     command <<<
         set -euxo pipefail
@@ -386,7 +405,7 @@ task Step1 {
         print("account: " + account)
 
         try:
-            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} --num-preemptible-workers ~{num_preemptible_workers} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
+            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} ~{scaling_arg} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
             print("Starting cluster...")
             print(cluster_start_cmd)
             f = os.popen(cluster_start_cmd)
@@ -487,6 +506,10 @@ task Step2 {
         String worker_machine_type = "n2d-highmem-8"
         Int num_workers = 2
         Int num_preemptible_workers = 8
+        # Name of a Dataproc autoscaling policy in this project and region. If set, the cluster
+        #  scales its secondary (preemptible) workers under that policy and num_preemptible_workers
+        #  is ignored; num_workers should match the policy's primary worker count.
+        String autoscaling_policy = ""
         Int time_to_live_minutes = 2880 # two days
         # Spark executor sizing, passed to the script. Must fit the worker machine type.
         String executor_memory = "22g"
@@ -506,6 +529,9 @@ task Step2 {
                                       boot_disk_gb: 10
                                   }
     RuntimeAttr runtime_override = select_first([runtime_attr_override, runtime_default])
+
+    # Fixed number of preemptible workers, or an autoscaling policy that decides it
+    String scaling_arg = if autoscaling_policy == "" then "--num-preemptible-workers " + num_preemptible_workers else "--autoscaling-policy=" + autoscaling_policy
 
     command <<<
         set -euxo pipefail
@@ -545,7 +571,7 @@ task Step2 {
         print("account: " + account)
 
         try:
-            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} --num-preemptible-workers ~{num_preemptible_workers} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --requester-pays-allow-all --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
+            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} ~{scaling_arg} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --requester-pays-allow-all --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
             print("Starting cluster...")
             print(cluster_start_cmd)
             f = os.popen(cluster_start_cmd)
@@ -649,6 +675,10 @@ task Step3 {
         String worker_machine_type = "n2d-highmem-8"
         Int num_workers = 2
         Int num_preemptible_workers = 8
+        # Name of a Dataproc autoscaling policy in this project and region. If set, the cluster
+        #  scales its secondary (preemptible) workers under that policy and num_preemptible_workers
+        #  is ignored; num_workers should match the policy's primary worker count.
+        String autoscaling_policy = ""
         Int time_to_live_minutes = 10080 # seven days
         # Spark executor sizing, passed to the script. Must fit the worker machine type.
         String executor_memory = "22g"
@@ -668,6 +698,9 @@ task Step3 {
                                       boot_disk_gb: 10
                                   }
     RuntimeAttr runtime_override = select_first([runtime_attr_override, runtime_default])
+
+    # Fixed number of preemptible workers, or an autoscaling policy that decides it
+    String scaling_arg = if autoscaling_policy == "" then "--num-preemptible-workers " + num_preemptible_workers else "--autoscaling-policy=" + autoscaling_policy
 
     # define output file urls with file names
     String output_aou_pass_ht_url        = output_bucket + contig + ".step3." + tag_part + "aou.pass.ht"
@@ -716,7 +749,7 @@ task Step3 {
         print("account: " + account)
 
         try:
-            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} --num-preemptible-workers ~{num_preemptible_workers} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --requester-pays-allow-all --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
+            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} ~{scaling_arg} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --requester-pays-allow-all --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
             print("Starting cluster...")
             print(cluster_start_cmd)
             f = os.popen(cluster_start_cmd)
@@ -828,6 +861,10 @@ task Step4 {
         String worker_machine_type = "n2d-highmem-8"
         Int num_workers = 2
         Int num_preemptible_workers = 8
+        # Name of a Dataproc autoscaling policy in this project and region. If set, the cluster
+        #  scales its secondary (preemptible) workers under that policy and num_preemptible_workers
+        #  is ignored; num_workers should match the policy's primary worker count.
+        String autoscaling_policy = ""
         Int time_to_live_minutes = 2880 # two days
         # Spark executor sizing, passed to the script. Must fit the worker machine type.
         String executor_memory = "45g"
@@ -847,6 +884,9 @@ task Step4 {
                                       boot_disk_gb: 10
                                   }
     RuntimeAttr runtime_override = select_first([runtime_attr_override, runtime_default])
+
+    # Fixed number of preemptible workers, or an autoscaling policy that decides it
+    String scaling_arg = if autoscaling_policy == "" then "--num-preemptible-workers " + num_preemptible_workers else "--autoscaling-policy=" + autoscaling_policy
 
     # define output file urls with file names
     # With the default name_prefix and no filter_tag the file names are those of the old Step 5b
@@ -892,7 +932,7 @@ task Step4 {
         print("account: " + account)
 
         try:
-            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} --num-preemptible-workers ~{num_preemptible_workers} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
+            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} ~{scaling_arg} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
             print("Starting cluster...")
             print(cluster_start_cmd)
             f = os.popen(cluster_start_cmd)
@@ -988,6 +1028,10 @@ task EvalCallset {
         String worker_machine_type = "n2d-highmem-8"
         Int num_workers = 2
         Int num_preemptible_workers = 8
+        # Name of a Dataproc autoscaling policy in this project and region. If set, the cluster
+        #  scales its secondary (preemptible) workers under that policy and num_preemptible_workers
+        #  is ignored; num_workers should match the policy's primary worker count.
+        String autoscaling_policy = ""
         Int time_to_live_minutes = 2880 # two days
         # Spark executor sizing, passed to the script. Must fit the worker machine type.
         String executor_memory = "22g"
@@ -1007,6 +1051,9 @@ task EvalCallset {
                                       boot_disk_gb: 10
                                   }
     RuntimeAttr runtime_override = select_first([runtime_attr_override, runtime_default])
+
+    # Fixed number of preemptible workers, or an autoscaling policy that decides it
+    String scaling_arg = if autoscaling_policy == "" then "--num-preemptible-workers " + num_preemptible_workers else "--autoscaling-policy=" + autoscaling_policy
 
     # define output file urls with file names
     String output_vcf_url    = output_bucket + contig + ".eval_callset.unfiltered.vcf.bgz"
@@ -1050,7 +1097,7 @@ task EvalCallset {
         print("account: " + account)
 
         try:
-            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} --num-preemptible-workers ~{num_preemptible_workers} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
+            cluster_start_cmd = "hailctl dataproc start --master-machine-type {} --master-memory-fraction ~{master_memory_fraction} --worker-machine-type {} --num-workers ~{num_workers} ~{scaling_arg} --region {} --project {} --service-account {} --num-master-local-ssds 1 --num-worker-local-ssds 1 --max-idle=60m --max-age=~{time_to_live_minutes}m --subnet={} {}".format("~{master_machine_type}", "~{worker_machine_type}", "~{region}", "~{gcs_project}", account, "projects/~{gcs_project}/regions/~{region}/subnetworks/~{gcs_subnetwork_name}", cluster_name)
             print("Starting cluster...")
             print(cluster_start_cmd)
             f = os.popen(cluster_start_cmd)

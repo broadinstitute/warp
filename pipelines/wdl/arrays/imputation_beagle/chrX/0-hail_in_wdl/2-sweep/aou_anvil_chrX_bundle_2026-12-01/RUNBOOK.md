@@ -1,21 +1,38 @@
 # AoU + AnVIL chrX panel: running everything end to end
 
-Status of the code in this bundle (24 November 2026):
+Status (30 November 2026): the 5 Mb region (chrX:1-5,000,000) has been run end to end with the
+final filters, for an AoU+AnVIL panel and an AoU-only panel, and both have been phased and evaluated.
 
 | Piece | Status |
 |---|---|
-| Steps 1 and 2 (`Step1_2_Site_Stats.py`) | run on real data, 200 kb and 5 Mb; output checked |
-| `Eval_Callset.py` and normalisation | run on real data, 5 Mb; output not yet used |
-| `check_nonpar_representation.py`, `infer_sex_from_vds.py` | run on real data, both cohorts |
-| Step 3 (`Step3_Filter_Rename_Combine.py`) | first version ran but stalled in the combiner; the fixed version is untested |
-| Step 4 (`Step4_Densify_Export.py`), masking, AoU-only arm | never run |
-| `filter_sweep.py` | tested on synthetic data only |
-| WDL | runs in Terra for Steps 1, 2 and the evaluation callset; not validated with `womtool` |
+| Steps 1 and 2 (`Step1_2_Site_Stats.py`) | run on 200 kb and 5 Mb; output checked |
+| `Eval_Callset.py` and normalisation | run on 5 Mb; scored with vcfdist |
+| Step 3 (`Step3_Filter_Rename_Combine.py`) | run on 200 kb and 5 Mb |
+| Step 4 (`Step4_Densify_Export.py`), masking, AoU-only arm | run on 200 kb and 5 Mb; Beagle accepts the masked genotypes |
+| `filter_sweep.py`, including `--earlier-runs` | run on 5 Mb; predictions matched the phased panels |
+| `check_multiallelic_excess_het.py` | run on 5 Mb |
+| `check_nonpar_representation.py`, `infer_sex_from_vds.py` | run on both cohorts (representation check: AoU only) |
+| WDL | runs in Terra; the `autoscaling_policy` input has not been tried; not validated with `womtool` |
 
-Finish the smoke test in section 2 (Steps 3 and 4) before the 5 Mb panel run.
+Final filter spec: `both.excess_het_f=-0.3,anvil.nonpar.min_avsad=6` (tag `ehf03-anvildp6`).
 
-Timings so far on 2 + 8 `n2d-highmem-8` workers, 5 Mb: Step 1 45 min, Step 2 20 min (in parallel),
-evaluation callset 20 min.
+Timings on 2 + 8 `n2d-highmem-8` workers, 5 Mb: Step 1 45 min, Step 2 20 min, evaluation callset
+20 min (these three in parallel); Step 3 42 min; Step 4 1 h 54 min (AoU-only export 1 h 26 min, in
+parallel). About 3 h 20 min for a first build, 2 h 35 min to rebuild with another filter set.
+
+Results on 50 samples (vcfdist on split, left-aligned panels):
+
+| | Original filters | Final, AoU+AnVIL | Final, AoU-only |
+|---|---|---|---|
+| nonPAR SNP recall / precision | 53.3% / 97.7% | 94.5% / 97.8% | 94.6% / 97.8% |
+| nonPAR indel recall / precision | 32.2% / 88.8% | 69.0% / 89.4% | 74.4% / 87.2% |
+| PAR1 SNP recall / precision | 79.5% / 85.2% | 80.2% / 84.7% | 80.4% / 84.6% |
+| PAR1 indel recall / precision | 58.8% / 72.3% | 59.5% / 72.2% | 62.8% / 70.5% |
+| nonPAR XX switch rate | 0.108% | 0.070% | 0.086% |
+| PAR1 XX / XY switch rate | 0.421% / 0.359% | 0.399% / 0.325% | 0.438% / 0.350% |
+
+The combined panel's lower indel recall against AoU-only comes from 273 highly multiallelic sites
+that Step 4's allele cap removes from the combined panel only. See follow-up 1 at the end.
 
 ## 0. What is in the bundle
 
@@ -27,12 +44,20 @@ evaluation callset 20 min.
 | `pipeline/Step4_Densify_Export.py` | Dataproc, via WDL | Step 4: densify and export the VCF (old Step 5b) |
 | `pipeline/Eval_Callset.py` | Dataproc, via WDL | unfiltered genotypes of the truth samples |
 | `filter_sweep.py` | laptop / Terra terminal | score filter sets offline |
+| `check_multiallelic_excess_het.py` | laptop / Terra terminal | sites removed by the excess-het test alone, and bystander alleles (needs `filter_sweep.py` beside it) |
 | `check_nonpar_representation.py` | Hail cluster terminal | how each VDS encodes chrX non-PAR |
 | `infer_sex_from_vds.py` | Hail cluster terminal | make a sex table for a cohort that has none (AnVIL) |
 | `vcfdist_report_sex.py` | laptop / Terra terminal | summarise a VcfdistEvaluation run (patched copy) |
 | `export_run_site_lists.py` | Hail cluster terminal | optional: site lists for the report's missed-variant section |
 
-`BeaglePhasing.wdl` and `VcfdistEvaluation.wdl` are used unchanged.
+| `inputs_phaseC_5Mb.json` | Terra | the inputs used for the 5 Mb panel build with the final filters |
+| `report/chromosome_x_qc_report_update_draft.html` | browser | the report draft (figure embedded); `report/fig.py` redraws the figure from a sweep TSV |
+| `summarise_per_sample.py` | laptop | prints the pooled accuracy and phasing table from a `per_sample.tsv` written by `vcfdist_report_sex.py` (the per-sample tables themselves are participant-level and are not in the bundle) |
+
+`BeaglePhasing.wdl` is used unchanged. In `VcfdistEvaluation.wdl`, `SubsetSampleFromVcf` must not use
+`disk_type: "LOCAL"`: its 100 simultaneous tasks take 375 GB of local SSD each and exhaust the
+project quota, which then fails any Hail cluster starting at the same time. Use `"SSD"` with
+`disk_gb = 3 * ceil(size(...)) + 50`.
 
 ## 1. One-time preparation
 
@@ -338,11 +363,14 @@ With `export_aou_only = true` in Phase C you have two VCFs at exactly the same k
 3. Compare, in section 6 of the two `report.txt` files, the table "Pooled over samples": switches,
    flips and opportunities per region and sex.
 
-Read the comparison with care. The earlier 10-sample evaluation had 70 switch errors in PAR1 and 6
-in non-PAR (where only XX samples are informative). Differences smaller than roughly a third in PAR1
-are within the noise of counts that size, and non-PAR cannot resolve anything. More truth samples
-or a longer region is what makes this question answerable. It also measures the gain for AoU
-samples only: no AnVIL sample has truth.
+Result on the 5 Mb region, 50 samples: SNP accuracy is the same in both panels; with AnVIL there
+are about 10% fewer switch errors (286 to 258 in PAR1, 26 to 21 in non-PAR XX) and 20% fewer flips.
+Sample by sample, the switch difference is not distinguishable from no change (p = 0.27 to 0.48);
+the flip difference reaches p = 0.02 to 0.03 in XX samples only. Compare the two runs from their
+`per_sample.tsv` files, pairing by sample, not from the pooled tables alone.
+
+This measures the gain for AoU samples that are already in the panel, which is where extra donors
+help least (follow-up 6).
 
 ## 9. Moving to all of chrX
 
@@ -401,20 +429,53 @@ autoscaling policies, or this Hail version's `hailctl` rejecting the flag.
 | Step 3 fails in the combiner saying the output exists | this `filter_tag` was already used in `<OUT>`; pick a new one |
 | Step 3 exits with "No site passes the filters" | a threshold is too strict, or `aou.min_ac` was switched off (sites below `dense_min_ac` then have no dense statistics) |
 | One task of a Step 3 stage runs for hours while the rest finished | empty reference padding rows reached the combiner; make sure the Step 3 script is the one with `trim_padding` |
+| Cluster creation fails with "Quota 'LOCAL_SSD_TOTAL_GB_PER_VM_FAMILY' exceeded" | something else holds the local SSD quota: usually a `VcfdistEvaluation` run whose subset tasks use `LOCAL` disks, or clusters left behind by an aborted run (`gcloud dataproc clusters list`); each cluster here needs 3,750 GB and three start at once |
 | Executors never start, job hangs at 0 tasks | `executor_memory` does not fit `worker_machine_type` |
 | A rerun finishes instantly with stale outputs | call caching returned old path strings; turn caching off for that submission |
 | `filter_sweep.py` warns that under 90% of matched SNPs were found | statistics and evaluation callset come from different regions or runs |
 
 ## Follow-ups after the 5 Mb evaluation (in priority order)
 
-### 1. Re-score on normalised VCFs
+### 1. Why the combined panel has fewer indel calls
 
-Run `VcfdistEvaluation` on the split, left-aligned VCFs of three panels (original filters, final
-AoU-only, final AoU+AnVIL), with the same 50 samples, truth VCFs, BEDs and settings. This settles
-whether the lower indel recall of AoU+AnVIL against AoU-only is a scoring artifact of unsplit
-multiallelic records. Keep the original run's per-variant outputs: they are needed to attribute each
-missing truth SNP to the filter that removed it. The interim (post-report) filters are dropped from
-the report.
+Done: the original, final AoU-only and final AoU+AnVIL panels were re-scored on split, left-aligned
+VCFs with the same 50 samples. Normalisation changed every measure by 0.1 point or less, so the
+lower indel recall of AoU+AnVIL (3.3 points in PAR1, 5.4 in non-PAR, in all 50 samples) is a real
+difference between the panels.
+
+Cause, confirmed on the two Step 4 VCFs: Step 4 drops sites with more than 31 alt alleles
+(`ALT_MAX`, inherited from the original Step 5b), and in the combined panel that count is taken
+after AoU and AnVIL alleles are merged. 273 positions in the AoU-only panel are missing from the
+combined one; they have up to 31 alt alleles in AoU alone, and the average benchmark sample carries
+a non-reference allele at about 223 of them. Calls there are of low precision, so losing them
+lowers indel recall and raises indel precision. The original panel was built with the same rule, so
+the original-against-final comparison is not affected.
+
+The check that found it:
+
+```bash
+for p in aou-only aou-anvil; do
+  gsutil cat <OUT>/$p.final.step5b.ehf03-anvildp6.chrX.vcf.bgz | bcftools query -f '%POS\t%ALT\n' > $p.sites
+done
+awk 'NR==FNR{seen[$1]; next} !($1 in seen){print $1, gsub(/,/,",",$2)+1}' aou-anvil.sites aou-only.sites > missing.txt
+```
+
+Further checks: no position is in the combined panel only, so apart from these 273 the two panels
+cover the same positions. 203 of the 273 have 17 to 31 alt alleles in AoU; 70 have 16 or fewer (21
+have 10 or fewer, so AnVIL adds 20 or more alleles there; not looked at individually).
+
+Decision (30 November): leave the cap as it is, to keep chrX treated like the autosomes. Consequences
+to remember:
+
+- The indel rows of the AoU-only against AoU+AnVIL comparison reflect site content, not AnVIL
+  haplotypes. If that comparison is revisited, first remove the positions in `missing.txt` from the
+  phased AoU-only VCF (before splitting and left-aligning) and re-run vcfdist on it.
+- The cap removes more sites as cohorts are added. If it is revisited, the options are per cohort
+  (as Steps 1 and 2 do), the merged site (as now), or no cap.
+
+Still to do for the report: attribute each truth SNP missing from the original panel to the filter
+that removed it (needs that run's per-variant vcfdist outputs), and drop the interim (post-report)
+filters from the remaining tables.
 
 ### 2. Excess-het threshold where it matters
 
