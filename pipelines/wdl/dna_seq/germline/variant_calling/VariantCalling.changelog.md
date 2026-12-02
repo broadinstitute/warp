@@ -1,7 +1,8 @@
 # 2.2.9
-2026-11-04 (Date of Last Commit)
+2026-12-02 (Date of Last Commit)
 
 * Updated the shared ValidateVCF task to accept a configurable disk_size; no functional impact on this pipeline's outputs
+* Set the shared ValidateVCF task's disk to a fixed 200 GiB default, overridable with the disk_size input; no functional impact on this pipeline's outputs
 
 # 2.2.8
 2026-01-21 (Date of Last Commit)
