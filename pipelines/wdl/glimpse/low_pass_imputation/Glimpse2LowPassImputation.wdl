@@ -5,7 +5,7 @@ import "../../../../tasks/wdl/Glimpse2LowPassImputationTasks.wdl" as Glimpse2Low
 import "./LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl" as MultilevelMerge
 
 workflow Glimpse2LowPassImputation {
-    String pipeline_version = "2.1.4"
+    String pipeline_version = "2.1.3"
     String batch_pipeline_version = "2.0.1"
     String multilevel_merge_pipeline_version = "1.0.1"
     String quota_consumed_version = "1.0.2"

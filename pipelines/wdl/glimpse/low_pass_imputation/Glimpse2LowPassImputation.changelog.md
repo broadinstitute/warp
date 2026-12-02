@@ -1,12 +1,8 @@
-# 2.1.4
-2026-12-02 (Date of Last Commit)
-
-* Remove unused input to batch pipeline
-
 # 2.1.3
 2026-12-02 (Date of Last Commit)
 
 * Updates to imported pipeline versions, no change in pipeline behavior
+* Remove unused input to batch pipeline
 
 # 2.1.2
 2026-10-27 (Date of Last Commit)
