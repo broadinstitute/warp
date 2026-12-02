@@ -514,6 +514,10 @@ task GlimpsePhase {
                       }
     }
 
+    meta {
+        volatile: true
+  }
+
     command <<<
         set -euo pipefail
 
