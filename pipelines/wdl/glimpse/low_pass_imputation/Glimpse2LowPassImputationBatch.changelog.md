@@ -1,5 +1,5 @@
-# 1.1.2
-2026-10-27 (Date of Last Commit)
+# 2.0.0
+2026-12-02 (Date of Last Commit)
 
 * Moved UpdateHeader from top-level workflow into this workflow
 * Ligate now emits BCF instead of VCF

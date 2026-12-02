@@ -103,6 +103,27 @@ Upon successful completion, the workflow emits final per-contig imputed outputs,
 
 The `Glimpse2LowPassImputationBatch` workflow is the per-batch subworkflow used by `Glimpse2LowPassImputation`. It is designed for cohorts up to roughly 1000 samples per batch, running variant calling from CRAMs and contig-level chunked phasing, ligation, and header generation for upstream cohort merge.
 
+### Batch inputs
+
+When run through `Glimpse2LowPassImputation`, most of these inputs are passed through from the gateway workflow. `ref_dict` and `pipeline_header_line` are new to the batch workflow because header generation (`UpdateHeader`) now runs per batch rather than in the top-level workflow.
+
+| Input | Description |
+|----------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| `contigs` | Contigs/chromosomes to process. |
+| `reference_panel_prefix` | Prefix for the reference panel files, ending in `/`; expected files include `sites.<contig>.vcf.gz`, `sites_table.<contig>.gz`, and `reference_chunks.<contig>.txt`. |
+| `cram_manifest` | Manifest TSV of CRAM/CRAI paths for the samples in this batch. |
+| `fasta` | Reference FASTA used for CRAM splitting and variant calling. |
+| `fasta_index` | FASTA index for `fasta`. |
+| `output_basename` | Basename used for intermediate and output files. |
+| `ref_dict` | Reference dictionary used to update the contig lines in each contig's VCF header. |
+| `pipeline_header_line` | Optional additional header line added to the updated headers; default `""` (none). |
+| `impute_reference_only_variants` | Whether to impute reference-only variants; default `false`. |
+| `call_indels` | Whether to include indels during calling/imputation; default `false`. |
+| `calling_batch_size` | Number of samples per internal calling batch; default `100`. |
+| `glimpse_phase_cpu_override` | Optional CPU override for GLIMPSE2 chunk phasing. If unset, defaults to `4` threads. |
+| `gatk_docker` | Docker image used for GATK-based tasks. |
+| `glimpse_docker` | Docker image used for GLIMPSE2 phasing, ligation, and header update tasks. |
+
 ### Batch internal processing
 
 | Step | Purpose |
@@ -115,15 +136,15 @@ The `Glimpse2LowPassImputationBatch` workflow is the per-batch subworkflow used 
 | `ComputeShardsAndMemoryPerShard` | Reads reference chunks and computes per-shard memory estimates |
 | `GlimpsePhase` | Runs `GLIMPSE2_phase` for each reference shard |
 | `GlimpseLigate` | Ligates shard outputs to one contig-level imputed BCF |
-| `UpdateHeader` | Generates updated VCF headers with reference dictionary and optional pipeline line |
+| `UpdateHeader` | Applies the reference dictionary and optional pipeline header line to each ligated contig BCF, emitting the updated BCF, its index, and the updated header text |
 
 ### Batch outputs
 
 | Output | Description |
 |--------------------------------------|----------------------------------------------------------------|
-| `imputed_contig_ligated_bcfs` | Per-contig ligated imputed BCFs for this sample batch |
-| `imputed_contig_ligated_bcf_indices` | Indexes for contig ligated BCF outputs |
-| `updated_headers` | Updated VCF header files per contig |
+| `imputed_contig_ligated_bcfs` | Per-contig ligated imputed BCFs for this sample batch, with updated headers applied |
+| `imputed_contig_ligated_bcf_indices` | Indexes (`.csi`) for contig ligated BCF outputs |
+| `updated_headers` | Updated VCF header text files per contig, used when finalizing the merged VCFs |
 | `total_samples` | Total number of samples represented in the batch |
 
 ## LowPassMultilevelHierarchicallyPasteVcfsStreaming summary

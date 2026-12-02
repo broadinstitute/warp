@@ -7,7 +7,7 @@ workflow MultilevelHierarchicallyMergeVcfs {
     # It may be treated as independent code, but consider applying changes in both places when appropriate.
 
     # if this changes, update the multilevel_merge_pipeline_version value in Glimpse2LowPassImputation.wdl
-    String pipeline_version = "1.0.0"
+    String pipeline_version = "1.0.1"
 
     input {
         Array[String]? vcfs_or_bcfs_array
@@ -236,7 +236,9 @@ task MergeVcfs {
             cat ~{write_lines(vcfs_or_bcfs_localize)} > merge_list.txt
         else
             echo "Slice-and-downloading regions via bcftools view..."
+            set +x
             export GCS_OAUTH_TOKEN=$(gcloud auth application-default print-access-token)
+            set -x
 
             mkdir -p localized_subsets
 
