@@ -5,9 +5,9 @@ import "../../../../tasks/wdl/Glimpse2LowPassImputationTasks.wdl" as Glimpse2Low
 import "./LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl" as MultilevelMerge
 
 workflow Glimpse2LowPassImputation {
-    String pipeline_version = "2.1.2"
-    String batch_pipeline_version = "1.1.2"
-    String multilevel_merge_pipeline_version = "1.0.0"
+    String pipeline_version = "2.1.3"
+    String batch_pipeline_version = "2.0.0"
+    String multilevel_merge_pipeline_version = "1.0.1"
     String quota_consumed_version = "1.0.2"
     String input_qc_version = "1.1.2"
 
@@ -93,7 +93,6 @@ workflow Glimpse2LowPassImputation {
                 call_indels = call_indels,
                 calling_batch_size = calling_batch_size,
                 glimpse_phase_cpu_override = glimpse_phase_cpu_override,
-                gatk_docker = gatk_docker,
                 glimpse_docker = glimpse_docker
         }
     }

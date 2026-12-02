@@ -1,3 +1,8 @@
+# 1.0.1
+2026-12-02 (Date of Last Commit)
+
+* Disable tracing while exporting sensitive token
+
 # 1.0.0
 2026-11-23 (Date of Last Commit)
 
