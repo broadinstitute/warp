@@ -1,8 +1,3 @@
-# 2.0.1
-2026-12-02 (Date of Last Commit)
-
-* Remove unused input `gatk_docker`
-
 # 2.0.0
 2026-12-02 (Date of Last Commit)
 
@@ -13,6 +8,7 @@
 ### Additional changes
 * Moved UpdateHeader from the top-level workflow into this workflow
 * Added optional pipeline_header_line input for header generation
+* Remove unused input `gatk_docker`
 
 # 1.1.1
 2026-09-23 (Date of Last Commit)
