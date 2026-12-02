@@ -19,6 +19,11 @@ workflow Verifysnm3C {
         Array[File] test_cz_array
         Array[File] truth_cz_array
 
+        # the reference .cz the pipeline encoded against. mc_cov .cz files hold
+        # no coordinates, so the decode-on-mismatch diagnostic below needs it to
+        # turn either file back into ALLC
+        File reference_cz
+
         # cytozip image, used to read .cz headers and decode files when a
         # byte-comparison fails
         String cytozip_docker
@@ -59,6 +64,7 @@ scatter (idx in range(length(truth_all_reads_3C_contacts_array))){
             input:
                 test_cz  = test_cz_array[idx],
                 truth_cz = truth_cz_array[idx],
+                reference_cz = reference_cz,
                 docker   = cytozip_docker
         }
     }
@@ -76,13 +82,14 @@ task CompareCzFiles {
     input {
         File test_cz
         File truth_cz
+        File reference_cz
         String docker
     }
 
     # kept as one expression: a private declaration that references another
     # private declaration is not reliably in scope when Cromwell evaluates the
     # runtime block, and fails with "No suitable input for 'file_size'"
-    Int disk_size = ceil((size(test_cz, "GiB") + size(truth_cz, "GiB")) * 10) + 20
+    Int disk_size = ceil((size(test_cz, "GiB") + size(truth_cz, "GiB")) * 10 + size(reference_cz, "GiB") * 3) + 20
 
     command <<<
         set -uo pipefail
@@ -108,8 +115,8 @@ task CompareCzFiles {
 
         # decode both back to plain ALLC so the data can be compared
         # independently of the container's version stamp
-        czip to_bgzip -I ~{test_cz}  -O test.allc.tsv.gz  --cov_col cov --allc_format > /dev/null 2>&1
-        czip to_bgzip -I ~{truth_cz} -O truth.allc.tsv.gz --cov_col cov --allc_format > /dev/null 2>&1
+        czip to_bgzip -I ~{test_cz}  -O test.allc.tsv.gz  -r ~{reference_cz} --cov_col cov --allc_format > /dev/null 2>&1
+        czip to_bgzip -I ~{truth_cz} -O truth.allc.tsv.gz -r ~{reference_cz} --cov_col cov --allc_format > /dev/null 2>&1
         gzip -dc test.allc.tsv.gz  > test.allc.tsv
         gzip -dc truth.allc.tsv.gz > truth.allc.tsv
 

@@ -14,6 +14,13 @@ workflow snm3C {
         File tarred_index_files
         File genome_fa
         File chromosome_sizes
+        # Reference .cz listing every cytosine position in genome_fa, built with
+        # `czip build_ref -g <genome_fa>`. mc_cov mode stores only the mc and cov
+        # columns and recovers positions from this file, so it must be the one
+        # built from the same genome_fa: a mismatched reference decodes to the
+        # wrong coordinates silently, with no error and nothing in the output to
+        # reveal it.
+        File reference_cz
 
         String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
         String r2_adapter = "AGATCGGAAGAGCGTCGTGTAGGGA"
@@ -90,6 +97,7 @@ workflow snm3C {
                paired_end_unique_tar = Hisat_paired_end.unique_bam_tar,
                read_overlap_tar = Hisat_single_end.remove_overlaps_output_bam_tar,
                genome_fa = genome_fa,
+               reference_cz = reference_cz,
                num_upstr_bases = num_upstr_bases,
                num_downstr_bases = num_downstr_bases,
                plate_id = plate_id,
@@ -759,6 +767,7 @@ task Merge_sort_analyze {
         #input for bam_to_cz
         File genome_fa
         String genome_base = basename(genome_fa)
+        File reference_cz
         Int num_upstr_bases
         Int num_downstr_bases
 
@@ -868,8 +877,12 @@ task Merge_sort_analyze {
             reference_fasta="$WORKING_DIR/reference/~{genome_base}"
         fi
 
-        # mode="full" stores the same columns as ALLC (pos,strand,context,mc,cov),
-        # needs no reference .cz, and converts back to ALLC losslessly.
+        # mode="mc_cov" stores only the mc and cov columns; position, strand and
+        # context come from reference_cz, which every cell shares. That makes the
+        # per-cell files ~78% smaller than ALLC, against ~53% for mode="full", and
+        # lets downstream tools join cells by row index instead of by coordinate.
+        # The tradeoff is that an mc_cov file cannot be read, or converted back to
+        # ALLC, without the matching reference.
         # Called as a Python function rather than through the czip CLI, on Wubin
         # Ding's recommendation: it avoids a fresh interpreter start per cell and
         # produces byte-identical output.
@@ -877,7 +890,7 @@ task Merge_sort_analyze {
         # hisat-3n data needs, so it is deliberately not passed.
         start=$(date +%s)
         echo "Call bam_to_cz from deduped.bams"
-        python3 -c 'from cytozip import bam_to_cz;bam_to_cz(bam_path="~{cromwell_root_dir}/output_bams/'"${name}"'.bam",genome="'"$reference_fasta"'",output="'"$sample_id"'.cz",mode="full",num_upstr_bases=~{num_upstr_bases},num_downstr_bases=~{num_downstr_bases},save_count_df=True)'
+        python3 -c 'from cytozip import bam_to_cz;bam_to_cz(bam_path="~{cromwell_root_dir}/output_bams/'"${name}"'.bam",genome="'"$reference_fasta"'",reference="~{reference_cz}",output="'"$sample_id"'.cz",mode="mc_cov",num_upstr_bases=~{num_upstr_bases},num_downstr_bases=~{num_downstr_bases},save_count_df=True)'
         end=$(date +%s)
         elapsed=$((end - start))
         echo "Elapsed time to bam_to_cz $elapsed seconds"

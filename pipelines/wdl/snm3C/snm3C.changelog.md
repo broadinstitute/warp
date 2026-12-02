@@ -3,9 +3,10 @@
 
 ### Breaking changes
 
-* Replaced the ALLC outputs with cytozip .cz; the pipeline now calls cytozip's bam_to_cz instead of allcools bam-to-allc, and the unique_reads_cgn_extraction_allc_array and unique_reads_cgn_extraction_tbi_array outputs are replaced by cz_array and cz_count_tar_array
+* Replaced the ALLC outputs with cytozip .cz; the pipeline now calls cytozip's bam_to_cz in mc_cov mode instead of allcools bam-to-allc, and the unique_reads_cgn_extraction_allc_array and unique_reads_cgn_extraction_tbi_array outputs are replaced by cz_array and cz_count_tar_array
 * Removed the CGN context-specific ALLC outputs; the unique_reads_cgn_extraction_allc_extract_array and unique_reads_cgn_extraction_tbi_extract_array outputs and the allcools extract-allc step that produced them are no longer part of the pipeline
 * Removed the compress_level input, which configured ALLC output compression and has no cytozip equivalent
+* Added a required reference_cz input, the .cz listing every cytosine position in genome_fa; mc_cov mode stores only the mc and cov columns and recovers positions from this file, so the .cz outputs cannot be read or converted back to ALLC without it
 * Changed the UniqueMappingRate, MultiMappingRate and OverallMappingRate columns of MappingSummary; the cemba_data revision in the new Docker image no longer adds the single-end mate count to the paired-end read total when computing the denominator, so these three rates increase, and all mapping rates are now reported to two decimal places instead of being rounded to whole numbers
 
 ### Additional changes

@@ -17,6 +17,7 @@ workflow Testsnm3C {
       File tarred_index_files
       File genome_fa
       File chromosome_sizes
+      File reference_cz
       String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
       String r2_adapter = "AGATCGGAAGAGCGTCGTGTAGGGA"
       Int r1_left_cut = 10
@@ -48,6 +49,7 @@ workflow Testsnm3C {
           tarred_index_files = tarred_index_files,
           genome_fa = genome_fa,
           chromosome_sizes = chromosome_sizes,
+          reference_cz = reference_cz,
           r1_adapter = r1_adapter,
           r2_adapter = r2_adapter,
           r1_left_cut = r1_left_cut,
@@ -132,6 +134,7 @@ workflow Testsnm3C {
                 test_all_reads_3C_contacts_array = GetAllReads3CContactsArray.results_files,
                 truth_cz_array = GetCzArray.truth_files,
                 test_cz_array = GetCzArray.results_files,
+                reference_cz = reference_cz,
                 cytozip_docker = "us.gcr.io/broad-gotc-prod/m3c-yap-hisat:2.6",
                 done = CopyToTestResults.done
         }
