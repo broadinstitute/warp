@@ -1,3 +1,8 @@
+# 2.1.4
+2026-12-02 (Date of Last Commit)
+
+* Remove unused input to batch pipeline
+
 # 2.1.3
 2026-12-02 (Date of Last Commit)
 

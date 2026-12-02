@@ -121,7 +121,6 @@ When run through `Glimpse2LowPassImputation`, most of these inputs are passed th
 | `call_indels` | Whether to include indels during calling/imputation; default `false`. |
 | `calling_batch_size` | Number of samples per internal calling batch; default `100`. |
 | `glimpse_phase_cpu_override` | Optional CPU override for GLIMPSE2 chunk phasing. If unset, defaults to `4` threads. |
-| `gatk_docker` | Docker image used for GATK-based tasks. |
 | `glimpse_docker` | Docker image used for GLIMPSE2 phasing, ligation, and header update tasks. |
 
 ### Batch internal processing

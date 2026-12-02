@@ -1,3 +1,8 @@
+# 2.0.1
+2026-12-02 (Date of Last Commit)
+
+* Remove unused input `gatk_docker`
+
 # 2.0.0
 2026-12-02 (Date of Last Commit)
 

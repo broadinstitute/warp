@@ -34,7 +34,6 @@ workflow Glimpse2LowPassImputationBatch {
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing
         Int? glimpse_phase_cpu_override
 
-        String gatk_docker
         String glimpse_docker
     }
 
