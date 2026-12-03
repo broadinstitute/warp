@@ -9,12 +9,14 @@
 # STATUS: validated end to end in Terra 2026-11-16 on phased chr21 data. Wrote all three VCFs at
 # 602/5/2020 rows, every genotype phased (`|`, never `/`), sample totals exactly 535,662. Open items:
 #   - SC4's calculate_info() rebuilds `info` from scratch as {AC, AF, AN, homozygote_count}, dropping
-#     GQ/AVSAD and undoing SC1's HC rename. Confirmed from that real export: Hail does NOT emit header
-#     lines for metadata fields absent from the data, so the HC/AVSAD/GQ entries declared below are
-#     silently skipped -- there is no false-advertising risk. But homozygote_count then ships as
-#     `##INFO=<ID=homozygote_count,Number=.,Type=Integer,Description="">`: blank description (this
-#     metadata is keyed HC, so it never matches) and Number=. where it should be R. Fix by making SC4
-#     merge into `info` rather than replace it -- which also preserves GQ/AVSAD if they are wanted.
+#     GQ/AVSAD. Confirmed from that real export: Hail does NOT emit header lines for metadata fields
+#     absent from the data, so the AVSAD/GQ entries declared below are silently skipped -- there is no
+#     false-advertising risk. The exported INFO is therefore exactly {AC, AF, AN, homozygote_count}.
+#     FIXED 2026-12-02: the metadata below is keyed `homozygote_count` to match what SC1 and SC4
+#     actually write, so it now ships as Number=R with a real description rather than the former
+#     `##INFO=<ID=homozygote_count,Number=.,Type=Integer,Description="">` (blank description, Number=.,
+#     because the metadata had been keyed HC and so never matched). If GQ/AVSAD are ever wanted in the
+#     output, make SC4 merge into `info` rather than replace it.
 #   - The LowQual/ExcessHet/NO_HQ_GENOTYPES FILTER definitions describe nothing in this data (SC4 drops
 #     any row with a non-empty `filters` field, and zero rows were ever dropped). Harmless to keep.
 #   - `##reference=` is not emitted by Hail and has no metadata slot -- would need post-processing, and
@@ -182,7 +184,7 @@ def build_phased_vcf_metadata() -> dict:
     """
     VCF header metadata for the phased small-callset export.
 
-    AC/AF/AN/HC are recomputed by this pipeline (post BED-filter, post split_multi_hts). GQ and AVSAD
+    AC/AF/AN/homozygote_count are recomputed by this pipeline (post BED-filter, post split_multi_hts). GQ and AVSAD
     are carried forward unchanged from the original (pre-phasing) INFO field -- matching the convention
     established in all_of_us/phasing/AoU_VCF_v9.py and all_of_us/phasing/remove_phased_samples_X.py.
 
@@ -209,7 +211,7 @@ def build_phased_vcf_metadata() -> dict:
                 "Type": "Integer",
                 "Description": "Total number of alleles in called genotypes",
             },
-            "HC": {
+            "homozygote_count": {
                 "Number": "R",
                 "Type": "Integer",
                 "Description": "Number of homozygotes per allele. One element per allele, including the reference.",
@@ -250,7 +252,7 @@ def export_mt_to_vcf(mt: hl.MatrixTable, vcf_url: str, overwrite_existing_output
 
     Parameters:
     mt (hl.MatrixTable): The MatrixTable to export. Expected to already be BED-filtered, phase-preserved,
-                        and have info.AC/AF/AN/HC recomputed (e.g. the output of
+                        and have info.AC/AF/AN/homozygote_count recomputed (e.g. the output of
                         sc1_create_basis_mt_from_vcf.py, and eventually sc4's split/recompute step).
     vcf_url (str): gs:// path to write the VCF to (e.g. ending in .vcf.bgz).
     overwrite_existing_outputs (bool): If False (default), refuse to run if vcf_url already exists.

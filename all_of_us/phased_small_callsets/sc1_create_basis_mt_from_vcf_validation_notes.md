@@ -102,8 +102,11 @@ two different alts) preserve phase and haplotype side correctly.
 
 ## Open items not covered by this validation
 
-* `info.HC` was found to duplicate the recomputed `info.homozygote_count` on every row checked --
-  original meaning and whether it should be dropped is still an open question for Liz/Jennifer.
+* `info.HC`, a field of the *source* phased VCF, was found to duplicate the recomputed
+  `info.homozygote_count` on every row checked -- its original meaning and whether it should be dropped
+  is still an open question for Liz/Jennifer. SC1 deliberately keys its own recomputed value
+  `homozygote_count` rather than `HC` so that it does not overwrite this upstream field. Note that SC4
+  drops `info` wholesale and rebuilds it, so the source `HC` does not reach the exported VCF regardless.
 * This was tested on one autosomal region only. chrX (haploid non-PAR calls) and higher-ploidy edge
   cases are untested.
 * The `AC`/`AF`/`AN`/`homozygote_count` recompute logic itself (not just phase survival) hasn't been

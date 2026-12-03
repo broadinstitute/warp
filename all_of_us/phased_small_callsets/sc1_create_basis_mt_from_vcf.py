@@ -296,8 +296,13 @@ def make_basis_mt_from_vcf(mt: hl.MatrixTable, is_filtering_FT: bool, is_keep_as
         mt = mt.annotate_entries(GT=hl.or_missing((~hl.is_defined(mt.FT)) | (mt.FT.contains("PASS")), mt.GT))
 
     mt = hl.variant_qc(mt)
+    # Keyed `homozygote_count`, not `HC`, for two reasons. It matches the VDS-input sibling
+    # (all_of_us/small_callsets/sc1_create_basis_mt_from_vds.py), so both pipelines' MTs and VCFs agree
+    # on the field name. And it avoids colliding with the source phased VCF's own `info.HC`, which is
+    # upstream annotation whose meaning is still an open question for Liz/Jennifer -- writing our own
+    # HC here would silently overwrite it via the info.annotate() merge below.
     computed_info = hl.struct(AC=mt.variant_qc.AC[1:], AF=mt.variant_qc.AF[1:], AN=mt.variant_qc.AN,
-                              HC=mt.variant_qc.homozygote_count)
+                              homozygote_count=mt.variant_qc.homozygote_count)
     if 'info' in mt.row:
         # A VCF-derived MT already has an `info` struct populated from the source VCF header (e.g.
         # phasing-tool annotations). Merge our recomputed fields into it instead of clobbering it, since
