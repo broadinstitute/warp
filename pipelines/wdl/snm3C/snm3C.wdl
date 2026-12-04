@@ -21,6 +21,13 @@ workflow snm3C {
         # wrong coordinates silently, with no error and nothing in the output to
         # reveal it.
         File reference_cz
+        # Where consumers of this run's .cz files can fetch reference_cz, as a
+        # durable URI (e.g. gs://bucket/path/hg38_allc.cz). Recorded verbatim in
+        # the cz_reference_metadata output. Required, because the outputs are
+        # unreadable without the reference and the pipeline cannot infer where
+        # anyone else can obtain it: the localized execution path records only
+        # where it was read on this run.
+        String reference_cz_uri
 
         String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
         String r2_adapter = "AGATCGGAAGAGCGTCGTGTAGGGA"
@@ -51,6 +58,18 @@ workflow snm3C {
 
     # version of the pipeline
     String pipeline_version = "5.0.0"
+
+    call ReferenceMetadata {
+        input:
+            reference_cz = reference_cz,
+            reference_cz_uri = reference_cz_uri,
+            genome_fa = genome_fa,
+            plate_id = plate_id,
+            pipeline_version = pipeline_version,
+            num_upstr_bases = num_upstr_bases,
+            num_downstr_bases = num_downstr_bases,
+            docker = docker_prefix + m3c_yap_hisat_docker
+    }
 
     call Demultiplexing {
         input:
@@ -143,6 +162,7 @@ workflow snm3C {
         Array[File] deduped_bam_tar_array = Merge_sort_analyze.deduped_bam_tar
         Array[File] cz_array = Summary_PerCellOutput.cz_array
         Array[File] cz_count_tar_array = Merge_sort_analyze.cz_count
+        File cz_reference_metadata = ReferenceMetadata.metadata
     }
 }
 
@@ -1118,5 +1138,113 @@ task Summary {
     }
     output {
         File mapping_summary = "~{plate_id}_MappingSummary.csv.gz"
+    }
+}
+
+# Records which reference_cz the .cz outputs were encoded against.
+#
+# An mc_cov .cz stores no coordinates of its own, and nothing about the file
+# makes a wrong reference obvious: decoding against a mismatched build produces
+# plausible-looking records at the wrong positions, with no error. The outputs
+# are therefore only meaningful alongside an identified reference, so this task
+# writes that identity next to them.
+#
+# Three things are recorded, because they answer different questions:
+#   - reference_cz_uri, a durable location a consumer can actually fetch from.
+#     The pipeline cannot infer this: the localized execution path says where
+#     the reference was read on this run, which is not where anyone else can
+#     get it, so the caller is required to declare it.
+#   - its md5, which identifies the file even if the URI is later overwritten.
+#   - its per-chromosome cytosine counts, which an mc_cov .cz reproduces exactly
+#     (one row per reference position). That lets a consumer holding only the
+#     outputs check a candidate reference with `czip summary`, without needing
+#     this file, the URI, or the original reference.
+task ReferenceMetadata {
+    input {
+        File reference_cz
+        String reference_cz_uri
+        File genome_fa
+        String plate_id
+        String pipeline_version
+        Int num_upstr_bases
+        Int num_downstr_bases
+        String docker
+    }
+
+    # kept as one expression: a private declaration that references another
+    # private declaration is not reliably in scope when Cromwell evaluates the
+    # runtime block
+    Int disk_size = ceil((size(reference_cz, "GiB") + size(genome_fa, "GiB")) * 2) + 20
+
+    command <<<
+        set -euo pipefail
+
+        out="~{plate_id}.cz_reference_metadata.txt"
+
+        ref_md5=$(md5sum ~{reference_cz} | cut -d' ' -f1)
+        ref_size=$(stat -c %s ~{reference_cz})
+        # the cytozip that BUILT the reference, which need not be the one that
+        # wrote these outputs; builds from different versions hold identical
+        # content in a different byte layout
+        ref_builder=$(czip header -I ~{reference_cz} | awk '$1=="version"{print $3}')
+        fa_md5=$(md5sum ~{genome_fa} | cut -d' ' -f1)
+        cz_ver=$(python3 -c 'import cytozip; print(cytozip.__version__)')
+
+        {
+            echo "# snm3C cytozip reference metadata"
+            echo "#"
+            echo "# These .cz outputs are in cytozip mc_cov mode: they store only mc and"
+            echo "# cov. Position, strand and context come from the reference .cz below,"
+            echo "# so the outputs cannot be read, or converted back to ALLC, without it."
+            echo
+            echo "plate_id             ~{plate_id}"
+            echo "pipeline_version     ~{pipeline_version}"
+            echo "cz_mode              mc_cov"
+            echo "num_upstr_bases      ~{num_upstr_bases}"
+            echo "num_downstr_bases    ~{num_downstr_bases}"
+            echo "cytozip_version      ${cz_ver}"
+            echo
+            echo "## reference_cz -- required to read the .cz outputs"
+            echo "published_uri        ~{reference_cz_uri}"
+            echo "md5                  ${ref_md5}"
+            echo "size_bytes           ${ref_size}"
+            echo "built_by_cytozip     ${ref_builder}"
+            echo "genome_fa_md5        ${fa_md5}"
+            echo
+            echo "## Confirming you have the right reference"
+            echo "#"
+            echo "# An mc_cov .cz holds one row per reference cytosine, so per-chromosome"
+            echo "# row counts must match. Compare the reference you fetched against any"
+            echo "# output cell -- both files you already hold:"
+            echo "#"
+            echo "#     czip summary -I <reference>.cz | awk '{print \$1, \$NF}'"
+            echo "#     czip summary -I <any_cell>.cz  | awk '{print \$1, \$NF}'"
+            echo "#"
+            echo "# Primary-chromosome counts for the reference above:"
+            czip summary -I ~{reference_cz} \
+              | awk '$1 ~ /^chr([0-9]+|X|Y|M)$/ {print $1"\t"$NF}' \
+              | sort -V \
+              | awk '{printf "    %-6s %s\n", $1, $2}'
+            echo
+            echo "## Converting a .cz output back to ALLC"
+            echo "#"
+            echo "#     czip to_bgzip -I <cell>.cz -O <cell>.allc.tsv.gz \\"
+            echo "#         -r <reference>.cz --cov_col cov --allc_format"
+        } > "$out"
+
+        echo "Wrote $out"
+        cat "$out"
+    >>>
+
+    runtime {
+        docker: docker
+        disks: "local-disk " + disk_size + " HDD"
+        cpu: 1
+        memory: "4 GiB"
+        preemptible: 2
+    }
+
+    output {
+        File metadata = "~{plate_id}.cz_reference_metadata.txt"
     }
 }

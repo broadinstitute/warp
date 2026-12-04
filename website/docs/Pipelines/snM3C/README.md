@@ -61,6 +61,7 @@ The snm3C workflow requires a JSON configuration file specifying the input files
 | genome_fa | File containing the reference genome in FASTA format. | 
 | chromosome_sizes | File containing the genome chromosome sizes. |
 | reference_cz | Reference `.cz` listing every cytosine position in `genome_fa`, built with `czip build_ref -g <genome_fa>`. The pipeline writes `.cz` files in `mc_cov` mode, which stores only the `mc` and `cov` columns and recovers coordinates from this file, so it must be built from the same `genome_fa` and must be available to anyone reading the outputs. |
+| reference_cz_uri | Durable, fetchable location for `reference_cz`, such as `gs://bucket/path/hg38_allc.cz`. Recorded verbatim in the `cz_reference_metadata` output so that consumers of the `.cz` files know where to obtain the reference they need to read them. |
 | r1_adapter | Optional string describing the adapter sequence for read 1 paired-end reads to be used during adapter trimming with Cutadapt; default is "AGATCGGAAGAGCACACGTCTGAAC". |
 | r2_adapter | Optional string describing the adapter sequence for read 2 paired-end reads to be used during adapter trimming with Cutadapt; default is  "AGATCGGAAGAGCGTCGTGTAGGGA". |
 | r1_left_cut | Optional integer describing the number of bases to be trimmed from the beginning of read 1 with Cutadapt; default is 10. |
@@ -155,6 +156,7 @@ The following table lists the output variables and files produced by the pipelin
 | deduped_bam_tar_array | `<plate_id>.hisat3n_dna.all_reads.deduped_bams.tar.gz` | Array of tarred files containing the deduplicated, position-sorted BAM files and their indices. |
 | cz_array | `<cell_id>.cz` | Array of per-cell [cytozip](https://github.com/DingWB/cytozip) `.cz` files, a compact columnar representation of the methylation calls. Produced with `bam_to_cz` in `mc_cov` mode, so they store only `mc` and `cov` and must be read against the `reference_cz` the run used. |
 | cz_count_tar_array | `<plate_id>.cz.count.tar.gz` | Array of tarred CSV files containing per-cell methylation counts by sequence context, as produced by cytozip. |
+| cz_reference_metadata | `<plate_id>.cz_reference_metadata.txt` | Text file identifying the `reference_cz` the `.cz` outputs were encoded against: the `reference_cz_uri` it can be fetched from, its md5, the cytozip version that built it, the `genome_fa` md5, and its primary-chromosome cytosine counts. Because an `mc_cov` `.cz` holds exactly one row per reference cytosine, those counts are reproduced in every output file, so a candidate reference can be confirmed with two `czip summary` calls. |
 
 
 ## Versioning
