@@ -18,6 +18,7 @@ workflow Testsnm3C {
       File genome_fa
       File chromosome_sizes
       File reference_cz
+      String reference_cz_uri
       String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
       String r2_adapter = "AGATCGGAAGAGCGTCGTGTAGGGA"
       Int r1_left_cut = 10
@@ -50,6 +51,7 @@ workflow Testsnm3C {
           genome_fa = genome_fa,
           chromosome_sizes = chromosome_sizes,
           reference_cz = reference_cz,
+          reference_cz_uri = reference_cz_uri,
           r1_adapter = r1_adapter,
           r2_adapter = r2_adapter,
           r1_left_cut = r1_left_cut,
@@ -68,6 +70,11 @@ workflow Testsnm3C {
     Array[String] pipeline_outputs = flatten([
                                     [ # File outputs
                                     snm3C.MappingSummary,
+                                    # copied so it travels with the .cz files, but
+                                    # deliberately not verified: it records the
+                                    # localized execution path of the reference,
+                                    # which differs on every run
+                                    snm3C.cz_reference_metadata,
                                     ],
                                     # Array[File] outputs
                                     snm3C.reference_version,
