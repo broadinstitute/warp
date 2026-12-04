@@ -99,17 +99,36 @@ def load_json_to_dict(input_dense_mts_json_path: str) -> Dict[str, str]:
 
 
 # Get all bed names
+# The three BED names this pipeline is built around. SC2 hardcodes exactly these when it writes its
+# manifest, so they are already an invariant of the pipeline -- this constant just makes the assumption
+# explicit and checkable rather than implicit and silent.
+EXPECTED_BEDS = {"acaf_threshold", "clinvar", "exome"}
+
+
 def get_bed_names(dense_mts_dict: Dict[str, str]) -> list[str]:
     """
     Create a list of BED file names extracted from the dense MatrixTable dictionary.
+
+    Every output path in this stage is built from these keys, so an unexpected manifest does not fail --
+    it silently redefines the work. Feeding SC4 the SC1 manifest ({"dense_mt": ...}) instead of the SC2
+    manifest produced one bogus "dense_mt" split MT with no error at all, and SC7 then propagated it into
+    a bogus VCF. Hence the guard: wrong manifest should cost seconds, not a full cluster run.
 
     Parameters:
     dense_mts_dict (Dict[str, str]): A dictionary mapping bed dense MatrixTables to paths, generated from method "load_json_to_dict".
 
     Returns:
     List[str]: A list of BED names. Should match those in the VDS2MT workflow
+
+    Raises:
+    ValueError: If the manifest keys are not exactly EXPECTED_BEDS.
     """
     bed_names = [k for k in sorted(list(dense_mts_dict.keys()))]
+    if set(bed_names) != EXPECTED_BEDS:
+        raise ValueError(
+            "Manifest keys " + str(bed_names) + " are not the expected BED names " +
+            str(sorted(EXPECTED_BEDS)) + ". This almost always means the wrong stage's manifest was "
+            "passed: SC4 expects SC2's three-BED manifest, not SC1's {'dense_mt': ...}.")
     return bed_names
 
 
@@ -210,9 +229,32 @@ def export_to_split_mt(dense_mts_dict, bed_names, split_dense_mts_dict,
         # Input is the dense MT for the bed file.  Provided by the user (unfortunately)
         input_url = dense_mts_dict[bed_name]
         print(f'Creating Split MT for {bed_name} ====\n- Input: {input_url}\n- Output: {final_output_url}\n')
-        write_split_mt(hl.read_matrix_table(input_url), final_output_url, overwrite_existing_outputs)
-        print(f'Successfully wrote Split MT for {bed_name} to {final_output_url}\n')
+        input_mt = hl.read_matrix_table(input_url)
+        n_rows_in = input_mt.count_rows()
+        write_split_mt(input_mt, final_output_url, overwrite_existing_outputs)
+        # Log row counts on both sides of the split. Both tables are already on disk, so each count
+        # answers from Hail's stored partition counts and is effectively free. The pair is worth having
+        # because split_multi_hts expands multiallelic rows: rows_out should equal
+        # sum(len(alleles) - 1) over the input, which is the main correctness relation this pipeline
+        # gets checked against. Previously neither number was logged anywhere and both had to be
+        # reconstructed from rows/metadata.json.gz in GCS after the fact.
+        n_rows_out = hl.read_matrix_table(final_output_url).count_rows()
+        print(f'Successfully wrote Split MT for {bed_name} to {final_output_url} '
+              f'-- {n_rows_in} rows in, {n_rows_out} rows out\n')
     return
+
+
+# Build the gs:// path of the json manifest this stage writes.
+# Factored out so main() can fail-fast on it using the exact same expression write_dict_to_json uses --
+# duplicating the f-string in two places is how the SC7 staging path silently drifted from the python one.
+def make_split_dense_mts_json_url(output_gs_url: str, version_label: str, task_label: str,
+                                  output_split_dense_mts_json_file_name: str) -> str:
+    """
+    Returns:
+    str: gs:// path of this stage's json manifest.
+    """
+    return (f'{output_gs_url}/{version_label}/{task_label}/'
+            f'{version_label}.{task_label}.{output_split_dense_mts_json_file_name}')
 
 
 # Write dictionary to a json file as output
@@ -242,7 +284,8 @@ def write_dict_to_json(split_dense_mts_dict: Dict[str, str], output_split_dense_
         json.dump(split_dense_mts_dict, output_file)
     print('finished writing json file.')
     subprocess.run(["cat", vm_file_to_store_dict])
-    split_dense_mts_json_url = f'{output_gs_url}/{version_label}/{task_label}/{version_label}.{task_label}.{output_split_dense_mts_json_file_name}'
+    split_dense_mts_json_url = make_split_dense_mts_json_url(output_gs_url, version_label, task_label,
+                                                            output_split_dense_mts_json_file_name)
     check_output_does_not_exist(split_dense_mts_json_url, overwrite_existing_outputs)
     no_clobber_flag = [] if overwrite_existing_outputs else ["-n"]
     subprocess.run(["gsutil", "-m", "cp"] + no_clobber_flag + [vm_file_to_store_dict, split_dense_mts_json_url])
@@ -300,8 +343,13 @@ if __name__ == "__main__":
     split_dense_mts_dict = create_output_split_dense_mts_dict(args.version_label, args.task_label,
                                                               bed_names, args.output_gs_url)
 
-    # Fail fast: check every planned output before writing anything.
-    check_planned_outputs(list(split_dense_mts_dict.values()), args.overwrite_existing_outputs)
+    # Fail fast: check every planned output before writing anything -- the MTs and the json manifest
+    # alike. The manifest used to be checked only inside write_dict_to_json, which runs after every MT
+    # has been written, so a manifest collision was not reported until the whole job had been paid for.
+    planned_outputs = list(split_dense_mts_dict.values()) + [
+        make_split_dense_mts_json_url(args.output_gs_url, args.version_label, args.task_label,
+                                      args.output_split_dense_mts_json_file_name)]
+    check_planned_outputs(planned_outputs, args.overwrite_existing_outputs)
 
     # Export bed split MTs to bucket
     export_to_split_mt(dense_mts_dict, bed_names, split_dense_mts_dict,

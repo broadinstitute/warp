@@ -197,7 +197,31 @@ def filter_mt_by_bed_name(bed_names: list, dense_mts_dict: Dict[str,str], basis_
         dense_mt_bed = filter_dense_to_bed(hl.read_matrix_table(mt_url), bed_name, bed_names)
         check_output_does_not_exist(output_url, overwrite_existing_outputs)
         dense_mt_bed.write(output_url, overwrite = overwrite_existing_outputs)
+        # Report what was actually produced, rather than only that the write returned. Count the MT we
+        # just wrote, not `dense_mt_bed`: a table already on disk answers from Hail's stored partition
+        # counts (effectively free), whereas counting the in-memory one would force a full recompute of
+        # the BED filter. Without this the row counts exist only inside rows/metadata.json.gz and have to
+        # be dug out of GCS by hand to find out what a run did.
+        written = hl.read_matrix_table(output_url)
+        n_rows = written.count_rows()
+        n_cols = written.count_cols()
+        summary = (f'Finished {bed_name.upper()} dense MT (multi): '
+                   f'{n_rows} rows x {n_cols} samples -> {output_url}')
+        logging.info(summary)
+        print(summary)
     return
+
+
+# Build the gs:// path of the json manifest this stage writes.
+# Factored out so main() can fail-fast on it using the exact same expression write_dict_to_json uses --
+# duplicating the f-string in two places is how the SC7 staging path silently drifted from the python one.
+def make_dense_mts_json_url(output_gs_url: str, version_label: str, task_label: str,
+                            output_dense_mts_json_file_name: str) -> str:
+    """
+    Returns:
+    str: gs:// path of this stage's json manifest.
+    """
+    return f'{output_gs_url}/{version_label}.{task_label}.{output_dense_mts_json_file_name}'
 
 
 # Write dictionary to a json file as output
@@ -220,7 +244,8 @@ def write_dict_to_json(dense_mts_dict: Dict[str, str], output_dense_mts_json_fil
         json.dump(dense_mts_dict, output_file)
     print('finished writing json file.')
     subprocess.run(["cat", dens_mts_json_file_vm_name])
-    dense_mts_json_url = f'{output_gs_url}/{version_label}.{task_label}.{output_dense_mts_json_file_name}'
+    dense_mts_json_url = make_dense_mts_json_url(output_gs_url, version_label, task_label,
+                                                output_dense_mts_json_file_name)
     check_output_does_not_exist(dense_mts_json_url, overwrite_existing_outputs)
     no_clobber_flag = [] if overwrite_existing_outputs else ["-n"]
     subprocess.run(["gsutil", "-m", "cp"] + no_clobber_flag + [dens_mts_json_file_vm_name, dense_mts_json_url])
@@ -280,8 +305,13 @@ if __name__ == "__main__":
                                                   bed_names, args.output_gs_url)
 
     # Load basis dense mt dictionary from basis dense json file
-    # Fail fast: check every planned output before writing anything.
-    check_planned_outputs(list(dense_mts_dict.values()), args.overwrite_existing_outputs)
+    # Fail fast: check every planned output before writing anything -- the MTs and the json manifest
+    # alike. The manifest used to be checked only inside write_dict_to_json, which runs after every MT
+    # has been written, so a manifest collision was not reported until the whole job had been paid for.
+    planned_outputs = list(dense_mts_dict.values()) + [
+        make_dense_mts_json_url(args.output_gs_url, args.version_label, args.task_label,
+                                args.output_dense_mts_json_file_name)]
+    check_planned_outputs(planned_outputs, args.overwrite_existing_outputs)
 
     basis_dense_mt_dict = load_json_to_dict(args.input_basis_dense_mt_json_path)
 

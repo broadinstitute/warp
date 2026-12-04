@@ -77,17 +77,36 @@ def load_json_to_dict(input_split_dense_mts_json_path: str) -> Dict[str, str]:
     return split_dense_mts_dict
 
 
+# The three BED names this pipeline is built around. SC2 hardcodes exactly these when it writes its
+# manifest, so they are already an invariant of the pipeline -- this constant just makes the assumption
+# explicit and checkable rather than implicit and silent.
+EXPECTED_BEDS = {"acaf_threshold", "clinvar", "exome"}
+
+
 def get_bed_names(split_dense_mts_dict: Dict[str, str]) -> list[str]:
     """
     Create a sorted list of BED names from the manifest's keys.
+
+    Every output VCF name is built from these keys, so an unexpected manifest does not fail -- it
+    silently redefines the work. A wrong-stage manifest handed to SC4 once propagated all the way here
+    and produced a confidently-named but bogus VCF. Hence the guard.
 
     Parameters:
     split_dense_mts_dict (Dict[str, str]): Manifest dict from load_json_to_dict.
 
     Returns:
     list[str]: Sorted BED names, e.g. ["acaf_threshold", "clinvar", "exome"].
+
+    Raises:
+    ValueError: If the manifest keys are not exactly EXPECTED_BEDS.
     """
-    return [k for k in sorted(list(split_dense_mts_dict.keys()))]
+    bed_names = [k for k in sorted(list(split_dense_mts_dict.keys()))]
+    if set(bed_names) != EXPECTED_BEDS:
+        raise ValueError(
+            "Manifest keys " + str(bed_names) + " are not the expected BED names " +
+            str(sorted(EXPECTED_BEDS)) + ". This almost always means the wrong stage's manifest was "
+            "passed: SC7 expects SC4's split-MT manifest, not SC1's or some other stage's.")
+    return bed_names
 
 
 VALID_CONTIGS = {f'chr{i}' for i in range(1, 23)} | {'chrX', 'chrY', 'chrM'}
