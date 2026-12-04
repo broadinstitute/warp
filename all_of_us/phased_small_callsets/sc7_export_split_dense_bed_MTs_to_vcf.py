@@ -199,6 +199,38 @@ def check_output_does_not_exist(path: str, overwrite_existing_outputs: bool) -> 
         )
 
 
+def check_planned_outputs(output_paths, overwrite_existing_outputs: bool) -> None:
+    """
+    Check every planned output BEFORE doing any work, so a collision fails in seconds rather than after
+    the first (expensive) VCF has already been exported.
+
+    Parameters:
+    output_paths (iterable of str): Every gs:// path this run intends to write.
+    overwrite_existing_outputs (bool): If True, skip the check.
+
+    Raises:
+    FileExistsError: If any path already exists and overwrite_existing_outputs is False.
+    """
+    paths = list(output_paths)
+    for path in paths:
+        check_output_does_not_exist(path, overwrite_existing_outputs)
+    print(f"Output path check passed for {len(paths)} path(s).")
+
+
+# Build the gs:// path of the json manifest this stage writes.
+# Factored out so main() can fail-fast on it using the exact same expression write_dict_to_json uses --
+# duplicating the f-string in two places is how this stage's WDL staging path once drifted from the
+# python one, producing "CommandException: No URLs matched" after a fully successful Dataproc job.
+def make_vcfs_json_url(output_gs_url: str, version_label: str, task_label: str, chromosome: str,
+                       output_vcfs_json_file_name: str) -> str:
+    """
+    Returns:
+    str: gs:// path of this stage's json manifest.
+    """
+    return (f'{output_gs_url}/{version_label}/{task_label}/'
+            f'{version_label}.{task_label}.{chromosome}.{output_vcfs_json_file_name}')
+
+
 def build_phased_vcf_metadata() -> dict:
     """
     VCF header metadata for the phased small-callset export.
@@ -317,8 +349,8 @@ def write_dict_to_json(vcfs_dict: Dict[str, str], output_vcfs_json_file_name: st
     Returns:
     None
     """
-    vcfs_json_url = (f'{output_gs_url}/{version_label}/{task_label}/'
-                     f'{version_label}.{task_label}.{chromosome}.{output_vcfs_json_file_name}')
+    vcfs_json_url = make_vcfs_json_url(output_gs_url, version_label, task_label, chromosome,
+                                       output_vcfs_json_file_name)
     check_output_does_not_exist(vcfs_json_url, overwrite_existing_outputs)
 
     local_file = "store_vcfs_dict.json"
@@ -377,6 +409,20 @@ if __name__ == "__main__":
     # Build output VCF paths and export one VCF per BED name
     require_valid_chromosome(args.chromosome)
     vcfs_dict = create_output_vcfs_dict(args.version_label, args.chromosome, bed_names, args.output_gs_url)
+
+    # Fail fast: validate and check every planned output before exporting anything -- all three VCFs and
+    # the json manifest. Each VCF used to be checked only immediately before its own write, and the
+    # manifest only after all three had been written, so a collision on the last VCF (or on the manifest)
+    # went unreported until the expensive exports had already been paid for. BED names are sorted, so
+    # acaf_threshold -- by far the largest -- is always exported first, which made that ordering as
+    # costly as it could be.
+    vcfs_json_url = make_vcfs_json_url(args.output_gs_url, args.version_label, args.task_label,
+                                       args.chromosome, args.output_vcfs_json_file_name)
+    planned_outputs = list(vcfs_dict.values()) + [vcfs_json_url]
+    for planned_path in planned_outputs:
+        require_gs_path(planned_path, "planned output")
+    check_planned_outputs(planned_outputs, args.overwrite_existing_outputs)
+
     export_all_to_vcf(split_dense_mts_dict, bed_names, vcfs_dict, args.overwrite_existing_outputs)
 
     # Write the manifest of VCF paths for the downstream indexing step
