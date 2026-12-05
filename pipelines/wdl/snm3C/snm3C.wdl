@@ -903,6 +903,8 @@ task Merge_sort_analyze {
         # lets downstream tools join cells by row index instead of by coordinate.
         # The tradeoff is that an mc_cov file cannot be read, or converted back to
         # ALLC, without the matching reference.
+        # NOTE: the ReferenceMetadata task reports this mode from its own separate
+        # literal, so a change here has to be made there too or the metadata lies.
         # Called as a Python function rather than through the czip CLI, on Wubin
         # Ding's recommendation: it avoids a fresh interpreter start per cell and
         # produces byte-identical output.
@@ -1199,14 +1201,17 @@ task ReferenceMetadata {
             echo
             echo "plate_id             ~{plate_id}"
             echo "pipeline_version     ~{pipeline_version}"
+            # literal: must match mode= in Merge_sort_analyze's bam_to_cz call
             echo "cz_mode              mc_cov"
             echo "num_upstr_bases      ~{num_upstr_bases}"
             echo "num_downstr_bases    ~{num_downstr_bases}"
             echo "cytozip_version      ${cz_ver}"
             echo
             echo "## reference_cz -- required to read the .cz outputs"
+            echo "# built_by_cytozip is the reference's own header stamp, which encodes"
+            echo "# 0.4.5 as \"0.45\"; read it against cytozip_version with that in mind."
             echo "published_uri        ~{reference_cz_uri}"
-            echo "md5                  ${ref_md5}"
+            echo "reference_md5        ${ref_md5}"
             echo "size_bytes           ${ref_size}"
             echo "built_by_cytozip     ${ref_builder}"
             echo "genome_fa_md5        ${fa_md5}"
