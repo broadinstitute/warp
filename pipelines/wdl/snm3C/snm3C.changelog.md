@@ -1,3 +1,24 @@
+# 5.0.0
+2026-12-04 (Date of Last Commit)
+
+### Breaking changes
+
+* Replaced the ALLC outputs with cytozip .cz; the pipeline now calls cytozip's bam_to_cz in mc_cov mode instead of allcools bam-to-allc, and the unique_reads_cgn_extraction_allc_array and unique_reads_cgn_extraction_tbi_array outputs are replaced by cz_array and cz_count_tar_array
+* Removed the CGN context-specific ALLC outputs; the unique_reads_cgn_extraction_allc_extract_array and unique_reads_cgn_extraction_tbi_extract_array outputs and the allcools extract-allc step that produced them are no longer part of the pipeline
+* Removed the compress_level input, which configured ALLC output compression and has no cytozip equivalent
+* Added a required reference_cz input, the .cz listing every cytosine position in genome_fa; mc_cov mode stores only the mc and cov columns and recovers positions from this file, so the .cz outputs cannot be read or converted back to ALLC without it
+* Changed the UniqueMappingRate, MultiMappingRate and OverallMappingRate columns of MappingSummary; the cemba_data revision in the new Docker image no longer adds the single-end mate count to the paired-end read total when computing the denominator, so these three rates increase, and all mapping rates are now reported to two decimal places instead of being rounded to whole numbers
+
+### Additional changes
+
+* Updated the m3c-yap-hisat Docker image to 2.6, which adds cytozip 0.4.5, moves cemba_data to the 1.8.3 release whose snm3c_summary can build MappingSummary from cytozip counts, and pins every dependency in the conda environment so that rebuilds stop drifting
+* Changed the cytozip conversion to call the bam_to_cz Python function instead of the czip command line, which avoids starting a fresh interpreter for every cell and produces the same output
+* Changed the Summary task to call snm3c_summary with mc_format set to cz so that methylation metrics are read from the cytozip count files
+* Added the deduped BAMs as a new deduped_bam_tar_array output; previously they were written to a scratch directory and discarded with the VM
+* Added eighteen Lambda context columns to MappingSummary, which the new cemba_data revision emits for the lambda spike-in; they are zero for references without a chrL contig
+* Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: its md5, the cytozip version that built it, and its primary-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against
+* Added a required reference_cz_uri input recording where consumers can fetch reference_cz; it is written to cz_reference_metadata, since the localized execution path says only where the reference was read on that run
+
 # 4.1.1
 2025-09-19 (Date of Last Commit)
 
