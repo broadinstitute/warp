@@ -1192,6 +1192,7 @@ task ReferenceMetadata {
         fa_md5=$(md5sum ~{genome_fa} | cut -d' ' -f1)
         cz_ver=$(python3 -c 'import cytozip; print(cytozip.__version__)')
 
+
         {
             echo "# snm3C cytozip reference metadata"
             echo "#"
