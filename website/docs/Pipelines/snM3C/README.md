@@ -156,7 +156,7 @@ The following table lists the output variables and files produced by the pipelin
 | deduped_bam_tar_array | `<plate_id>.hisat3n_dna.all_reads.deduped_bams.tar.gz` | Array of tarred files containing the deduplicated, position-sorted BAM files and their indices. |
 | cz_array | `<cell_id>.cz` | Array of per-cell [cytozip](https://github.com/DingWB/cytozip) `.cz` files, a compact columnar representation of the methylation calls. Produced with `bam_to_cz` in `mc_cov` mode, so they store only `mc` and `cov` and must be read against the `reference_cz` the run used. |
 | cz_count_tar_array | `<plate_id>.cz.count.tar.gz` | Array of tarred CSV files containing per-cell methylation counts by sequence context, as produced by cytozip. |
-| cz_reference_metadata | `<plate_id>.cz_reference_metadata.txt` | Text file identifying the `reference_cz` the `.cz` outputs were encoded against: the `reference_cz_uri` it can be fetched from, its md5, the cytozip version that built it, the `genome_fa` md5, and its primary-chromosome cytosine counts. Because an `mc_cov` `.cz` holds exactly one row per reference cytosine, those counts are reproduced in every output file, so a candidate reference can be confirmed with two `czip summary` calls. |
+| cz_reference_metadata | `<plate_id>.cz_reference_metadata.txt` | Text file identifying the `reference_cz` the `.cz` outputs were encoded against: the `reference_cz_uri` it can be fetched from, its md5 and header, the `genome_fa` md5, and the reference's per-chromosome cytosine counts. Because an `mc_cov` `.cz` holds exactly one row per reference cytosine, those counts are reproduced in every output file, so a candidate reference can be checked with `czip summary` even without this file. |
 
 
 ## Versioning

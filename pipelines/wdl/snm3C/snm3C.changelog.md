@@ -16,7 +16,7 @@
 * Changed the Summary task to call snm3c_summary with mc_format set to cz so that methylation metrics are read from the cytozip count files
 * Added the deduped BAMs as a new deduped_bam_tar_array output; previously they were written to a scratch directory and discarded with the VM
 * Added eighteen Lambda context columns to MappingSummary, which the new cemba_data revision emits for the lambda spike-in; they are zero for references without a chrL contig
-* Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: its md5, the cytozip version that built it, and its primary-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against
+* Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: its md5, its header, and its per-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against without the reference in hand
 * Added a required reference_cz_uri input recording where consumers can fetch reference_cz; it is written to cz_reference_metadata, since the localized execution path says only where the reference was read on that run
 
 # 4.1.1

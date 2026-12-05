@@ -1181,59 +1181,64 @@ task ReferenceMetadata {
 
         out="~{plate_id}.cz_reference_metadata.txt"
 
-        ref_md5=$(md5sum ~{reference_cz} | cut -d' ' -f1)
-        ref_size=$(stat -c %s ~{reference_cz})
-        # the cytozip that BUILT the reference, which need not be the one that
-        # wrote these outputs; builds from different versions hold identical
-        # content in a different byte layout
-        ref_builder=$(czip header -I ~{reference_cz} | awk '$1=="version"{print $3}')
-        fa_md5=$(md5sum ~{genome_fa} | cut -d' ' -f1)
-        cz_ver=$(python3 -c 'import cytozip; print(cytozip.__version__)')
-
         {
             echo "# snm3C cytozip reference metadata"
             echo "#"
-            echo "# These .cz outputs are in cytozip mc_cov mode: they store only mc and"
-            echo "# cov. Position, strand and context come from the reference .cz below,"
-            echo "# so the outputs cannot be read, or converted back to ALLC, without it."
+            echo "# The .cz outputs of this run are written in cytozip mc_cov mode, which"
+            echo "# stores only the mc and cov columns. Position, strand and context come"
+            echo "# from the reference .cz identified below. These outputs CANNOT be read"
+            echo "# or converted back to ALLC without it."
             echo
             echo "plate_id             ~{plate_id}"
             echo "pipeline_version     ~{pipeline_version}"
+            echo "cytozip_version      $(python3 -c 'import cytozip; print(cytozip.__version__)')"
             echo "cz_mode              mc_cov"
             echo "num_upstr_bases      ~{num_upstr_bases}"
             echo "num_downstr_bases    ~{num_downstr_bases}"
-            echo "cytozip_version      ${cz_ver}"
             echo
             echo "## reference_cz -- required to read the .cz outputs"
             echo "published_uri        ~{reference_cz_uri}"
-            echo "md5                  ${ref_md5}"
-            echo "size_bytes           ${ref_size}"
-            echo "built_by_cytozip     ${ref_builder}"
-            echo "genome_fa_md5        ${fa_md5}"
+            echo "md5                  $(md5sum ~{reference_cz} | cut -d' ' -f1)"
+            echo "size_bytes           $(stat -c %s ~{reference_cz})"
+            echo "basename             $(basename ~{reference_cz})"
+            echo "read_from_this_run   ~{reference_cz}"
+            echo "# read_from_this_run is the execution path the reference was localized"
+            echo "# to on this run. It records where the file was read, NOT a location"
+            echo "# anyone else can fetch from; use published_uri and md5 for that."
             echo
-            echo "## Confirming you have the right reference"
+            echo "### reference_cz header"
+            echo "# 'version' is the cytozip version that built the reference. References"
+            echo "# built by different cytozip versions hold identical content but a"
+            echo "# different byte layout, so they are not interchangeable byte-for-byte."
+            czip header -I ~{reference_cz} | sed 's/^/    /'
+            echo
+            echo "## genome_fa -- used for the pileup during bam_to_cz"
+            echo "md5                  $(md5sum ~{genome_fa} | cut -d' ' -f1)"
+            echo "size_bytes           $(stat -c %s ~{genome_fa})"
+            echo "basename             $(basename ~{genome_fa})"
+            echo
+            echo "## Checking a candidate reference against these outputs"
             echo "#"
-            echo "# An mc_cov .cz holds one row per reference cytosine, so per-chromosome"
-            echo "# row counts must match. Compare the reference you fetched against any"
-            echo "# output cell -- both files you already hold:"
+            echo "# An mc_cov .cz holds exactly one row per reference cytosine, so the"
+            echo "# per-chromosome row counts of any output .cz equal the reference's."
+            echo "# This works with no access to this file or the original reference:"
             echo "#"
-            echo "#     czip summary -I <reference>.cz | awk '{print \$1, \$NF}'"
-            echo "#     czip summary -I <any_cell>.cz  | awk '{print \$1, \$NF}'"
+            echo "#     czip summary -I <candidate_reference>.cz | awk '{print \$1, \$NF}'"
+            echo "#     czip summary -I <any_output_cell>.cz     | awk '{print \$1, \$NF}'"
             echo "#"
-            echo "# Primary-chromosome counts for the reference above:"
-            czip summary -I ~{reference_cz} \
-              | awk '$1 ~ /^chr([0-9]+|X|Y|M)$/ {print $1"\t"$NF}' \
-              | sort -V \
-              | awk '{printf "    %-6s %s\n", $1, $2}'
+            echo "# The two must match exactly. The expected counts are listed below."
+            echo
+            echo "### per-chromosome cytosine counts (reference fingerprint)"
+            czip summary -I ~{reference_cz} | awk 'NR==1{print "    chrom\tnrows"; next}{print "    "$1"\t"$NF}'
             echo
             echo "## Converting a .cz output back to ALLC"
             echo "#"
             echo "#     czip to_bgzip -I <cell>.cz -O <cell>.allc.tsv.gz \\"
-            echo "#         -r <reference>.cz --cov_col cov --allc_format"
+            echo "#         -r <reference_cz> --cov_col cov --allc_format"
         } > "$out"
 
         echo "Wrote $out"
-        cat "$out"
+        head -30 "$out"
     >>>
 
     runtime {
