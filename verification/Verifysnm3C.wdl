@@ -104,6 +104,14 @@ task CompareCzFiles {
         field_of() {
             czip header -I "$1" 2>/dev/null | awk -v k="$2" '$1==k{print $3}'
         }
+        # snm3C mirrors the published URI as a path (gs://b/o -> /gs/b/o), so read
+        # it back for display. Only real URI schemes are converted: a localized
+        # path such as /mnt/disks/... must stay as it is rather than be dressed
+        # up as mnt://disks/..., which would misreport which reference the file
+        # names in the one line whose job is to say exactly that.
+        as_uri() {
+            echo "$1" | sed -E 's#^/(gs|s3|az|abfss|https?)/#\1://#'
+        }
         tv=$(field_of ~{test_cz} version);  rv=$(field_of ~{truth_cz} version)
         # in mc_cov mode the .cz header records the reference .cz path it was
         # encoded against, which snm3C derives from reference_cz_uri, so the
@@ -111,7 +119,7 @@ task CompareCzFiles {
         tg=$(field_of ~{test_cz} message);  rg=$(field_of ~{truth_cz} message)
         echo "    cytozip format version -- test: ${tv:-unknown}  truth: ${rv:-unknown}"
         if [ "$tg" != "$rg" ]; then
-            echo "    reference path in header -- test: ${tg:-unknown}  truth: ${rg:-unknown}"
+            echo "    reference in header -- test: $(as_uri "${tg:-unknown}")  truth: $(as_uri "${rg:-unknown}")"
         fi
 
         # decode both back to plain ALLC so the data can be compared
