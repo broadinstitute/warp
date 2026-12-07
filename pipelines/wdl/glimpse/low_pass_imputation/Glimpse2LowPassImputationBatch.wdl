@@ -42,7 +42,7 @@ workflow Glimpse2LowPassImputationBatch {
             object { mem_gb: 8,   machine_type: "c3d-highcpu-4" },
             object { mem_gb: 16,  machine_type: "c3d-standard-4" },
             object { mem_gb: 32,  machine_type: "c3d-highmem-4" },
-            object { mem_gb: 64,  machine_type: "c3d-standard-16" },
+            object { mem_gb: 64,  machine_type: "c3d-highmem-8" },
             object { mem_gb: 128, machine_type: "c3d-highmem-16" },
             object { mem_gb: 240, machine_type: "c3d-highmem-30" },
             object { mem_gb: 480, machine_type: "c3d-highmem-60" }
