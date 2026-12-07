@@ -1,5 +1,5 @@
 # 5.0.0
-2026-12-04 (Date of Last Commit)
+2026-12-07 (Date of Last Commit)
 
 ### Breaking changes
 
@@ -18,6 +18,7 @@
 * Added eighteen Lambda context columns to MappingSummary, which the new cemba_data revision emits for the lambda spike-in; they are zero for references without a chrL contig
 * Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: its md5, the cytozip version that built it, and its primary-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against
 * Added a required reference_cz_uri input recording where consumers can fetch reference_cz; it is written to cz_reference_metadata, since the localized execution path says only where the reference was read on that run
+* Changed the reference path stamped into each .cz header to mirror reference_cz_uri instead of the Cromwell localization path; the reference is symlinked to a path of the form /gs/bucket/object before bam_to_cz reads it, so a .cz file separated from cz_reference_metadata still names the published reference it was encoded against. The path is informational, since czip to_bgzip takes the reference explicitly; reference_cz_uri is now validated to be a <scheme>://<path> URI because the header path is derived from it
 
 # 4.1.1
 2025-09-19 (Date of Last Commit)

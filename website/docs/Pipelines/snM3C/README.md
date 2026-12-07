@@ -61,7 +61,7 @@ The snm3C workflow requires a JSON configuration file specifying the input files
 | genome_fa | File containing the reference genome in FASTA format. | 
 | chromosome_sizes | File containing the genome chromosome sizes. |
 | reference_cz | Reference `.cz` listing every cytosine position in `genome_fa`, built with `czip build_ref -g <genome_fa>`. The pipeline writes `.cz` files in `mc_cov` mode, which stores only the `mc` and `cov` columns and recovers coordinates from this file, so it must be built from the same `genome_fa` and must be available to anyone reading the outputs. |
-| reference_cz_uri | Durable, fetchable location for `reference_cz`, such as `gs://bucket/path/hg38_allc.cz`. Recorded verbatim in the `cz_reference_metadata` output so that consumers of the `.cz` files know where to obtain the reference they need to read them. |
+| reference_cz_uri | Durable, fetchable location for `reference_cz`, such as `gs://bucket/path/hg38_allc.cz`. Must be a `<scheme>://<path>` URI, because the pipeline both records it in the `cz_reference_metadata` output and derives from it the reference path written into every `.cz` header, so that consumers of the `.cz` files know where to obtain the reference they need to read them. |
 | r1_adapter | Optional string describing the adapter sequence for read 1 paired-end reads to be used during adapter trimming with Cutadapt; default is "AGATCGGAAGAGCACACGTCTGAAC". |
 | r2_adapter | Optional string describing the adapter sequence for read 2 paired-end reads to be used during adapter trimming with Cutadapt; default is  "AGATCGGAAGAGCGTCGTGTAGGGA". |
 | r1_left_cut | Optional integer describing the number of bases to be trimmed from the beginning of read 1 with Cutadapt; default is 10. |
@@ -137,6 +137,15 @@ Next, the pipeline imports a custom python3 script ([hisat3n_m3c.py](https://git
 After calling chromatin contacts, the task uses [cytozip](https://github.com/DingWB/cytozip) `bam_to_cz` to create a `.cz` file from the deduplicated BAM file that contains a list of methylation points. The `num_upstr_bases` and `num_downstr_bases` input parameters are used to define the number of bases upstream and downstream of the C base to include in the context column.
 
 The task runs in `mc_cov` mode, which stores only the `mc` and `cov` columns and takes position, strand and context from the shared `reference_cz`. This makes the per-cell files roughly 78% smaller than the equivalent ALLC, against roughly 53% for the self-contained `full` mode, and lets downstream tools join cells by row index rather than by coordinate. The tradeoff is that an `mc_cov` file carries no coordinates of its own: reading it, or converting it back to ALLC with `czip to_bgzip -r <reference_cz>`, requires the same reference the pipeline encoded against.
+
+Because the reference is required to read the outputs, each `.cz` records which one it was encoded against. cytozip copies the reference path it is given into the header of every file it writes, so the pipeline symlinks `reference_cz` to a path mirroring `reference_cz_uri` before reading it: `gs://bucket/hg38_allc.cz` becomes `/gs/bucket/hg38_allc.cz`. Reading the header of any output cell and restoring the `://` therefore recovers the published location:
+
+```bash
+czip header -I <cell_id>.cz
+# message : /gs/bucket/hg38_allc.cz  ->  gs://bucket/hg38_allc.cz
+```
+
+The path is a record, not a lookup: decoding takes the reference explicitly through `czip to_bgzip -r`, so it does not need to exist on the machine reading the file. The same identification, together with the reference md5 and its cytosine counts, is written once per plate to [cz_reference_metadata](#outputs).
 
 #### 6. Creates summary output file
 In the last step of the pipeline, the `summary` task imports a custom python3 script ([summary.py](https://github.com/lhqing/cemba_data/blob/788e83cd66f3b556bdfacf3485bed9500d381f23/cemba_data/hisat3n/summary.py)) developed by Hanqing Liu. The task calls the script's `snm3c_summary()` function to generate a single, summary file for the pipeline in CSV format; contains trimming, mapping, deduplication, chromatin contact, and AllC site statistics. This is the main output of the pipeline.

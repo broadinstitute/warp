@@ -105,12 +105,13 @@ task CompareCzFiles {
             czip header -I "$1" 2>/dev/null | awk -v k="$2" '$1==k{print $3}'
         }
         tv=$(field_of ~{test_cz} version);  rv=$(field_of ~{truth_cz} version)
-        # the .cz header records the genome fasta path it was built from, so the
-        # bytes differ if the reference is localized to a different location
+        # in mc_cov mode the .cz header records the reference .cz path it was
+        # encoded against, which snm3C derives from reference_cz_uri, so the
+        # bytes differ if the run was given a different published URI
         tg=$(field_of ~{test_cz} message);  rg=$(field_of ~{truth_cz} message)
         echo "    cytozip format version -- test: ${tv:-unknown}  truth: ${rv:-unknown}"
         if [ "$tg" != "$rg" ]; then
-            echo "    genome path in header -- test: ${tg:-unknown}  truth: ${rg:-unknown}"
+            echo "    reference path in header -- test: ${tg:-unknown}  truth: ${rg:-unknown}"
         fi
 
         # decode both back to plain ALLC so the data can be compared
@@ -126,12 +127,12 @@ task CompareCzFiles {
                 echo "        This is an expected cytozip version bump. Re-seed truth with a"
                 echo "        workflow_dispatch run using updateTruth: true."
             elif [ "$tg" != "$rg" ]; then
-                echo "    --> DATA IS IDENTICAL; only the genome path recorded in the header differs."
-                echo "        The reference was localized to a different location than in the truth"
-                echo "        run. Harmless, but re-seed truth to silence it."
+                echo "    --> DATA IS IDENTICAL; only the reference path recorded in the header"
+                echo "        differs. The run declared a different reference_cz_uri than the truth"
+                echo "        run did. Harmless, but re-seed truth to silence it."
             else
                 echo "    --> DATA IS IDENTICAL but the bytes differ at the same format version"
-                echo "        and the same genome path. This is unexpected; the .cz encoding may"
+                echo "        and the same reference path. This is unexpected; the .cz encoding may"
                 echo "        have changed."
             fi
         else
