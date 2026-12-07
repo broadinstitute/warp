@@ -1,3 +1,13 @@
+# aou_beta
+2026-12-07 (Date of Last Commit)
+
+* Wired the phased-VCF prototype into a WDL and registered it in .dockstore.yml
+* Updated the Hail Dataproc docker image from 0.2.125 to 0.2.134
+* Added an optional max_alt_alleles input that drops sites above a total allele count. The comparison is strictly less-than on the total number of alleles including the reference, so a value of 102 retains sites with up to 101 alleles
+* Changed the recomputed homozygote count to the field name homozygote_count rather than HC. This matches sc1_create_basis_mt_from_vds.py and avoids overwriting the source phased VCF's own info.HC annotation, whose meaning is still an open question
+* Fixed the Dataproc submission so that a failed job fails the task. The previous call discarded the job exit status, which let a failed job report success
+* Validated end to end on phased chr21 test data
+
 # prototype
 2026-09-28 (Date of Last Commit)
 
