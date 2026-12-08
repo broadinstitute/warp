@@ -332,8 +332,14 @@ def create_output_path_dict(is_test: bool, test_chrs, task_label: str, version_l
     Returns:
     Dict[str,str]: A dictionary to store the URL for the output Hail MatrixTable.
     """
+    # Join only the non-empty name components. When is_test is false fn_append is "", and interpolating
+    # it straight into the f-string yields a double dot (`<version>.<task>..mt`). The VDS sibling still
+    # has that double dot; this is a deliberate, cosmetic divergence. It is safe because SC2 reads this
+    # path out of the manifest JSON by its "dense_mt" key and never rebuilds the string itself, so the
+    # two pipelines stay interchangeable downstream.
     fn_append = "test_" + test_chrs if is_test else ""
-    output_hail_mt_url_var = f'{output_gs_url}/{version_label}/{task_label}/{version_label}.{task_label}.{fn_append}.mt'
+    name_parts = [version_label, task_label] + ([fn_append] if fn_append else [])
+    output_hail_mt_url_var = f'{output_gs_url}/{version_label}/{task_label}/' + '.'.join(name_parts) + '.mt'
     print(f'Hail MT: {output_hail_mt_url_var}')
     return {"dense_mt": output_hail_mt_url_var}
 
