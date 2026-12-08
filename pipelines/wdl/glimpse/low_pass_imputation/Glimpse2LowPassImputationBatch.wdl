@@ -43,8 +43,8 @@ workflow Glimpse2LowPassImputationBatch {
         # WDL-level retry-on-OOM: if the first phase attempt exits with a non-zero code listed in
         # glimpse_phase_allowed_return_codes (e.g., 137 = OOM kill), the chunk is rerun once, this many tiers
         # further up the table. Set the step to 0 to disable the retry.
-        Int glimpse_phase_oom_retry_tier_step = 1
-        Array[Int] glimpse_phase_allowed_return_codes = [0, 137]
+        Int glimpse_phase_oom_retry_tier_step
+        Array[Int] glimpse_phase_allowed_return_codes
 
         String glimpse_docker
     }
