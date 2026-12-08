@@ -1,3 +1,15 @@
+# 2.0.0
+2026-12-02 (Date of Last Commit)
+
+### Breaking changes
+* Added required ref_dict input for header generation
+* Replaced the ligated VCF outputs with imputed_contig_ligated_bcfs and imputed_contig_ligated_bcf_indices, returning BCF files and CSI indexes instead of VCF files and their indexes
+
+### Additional changes
+* Moved UpdateHeader from the top-level workflow into this workflow
+* Added optional pipeline_header_line input for header generation
+* Remove unused input `gatk_docker`
+
 # 1.1.1
 2026-09-23 (Date of Last Commit)
 
