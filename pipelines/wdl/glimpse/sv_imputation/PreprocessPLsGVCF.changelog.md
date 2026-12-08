@@ -1,3 +1,8 @@
+# 1.0.7
+2026-12-08 (Date of Last Commit)
+
+* Fixed GCS access token exposure in MultilevelHierarchicallyPasteVcfsStreaming
+
 # 1.0.6
 2026-11-23 (Date of Last Commit)
 

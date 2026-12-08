@@ -36,7 +36,7 @@ The workflow processes requested chromosomes independently, extracts/reformats b
 | Data input file format  | GVCF/GVCF index manifest or GVCF/index arrays                                                                  | Workflow input block                                                |
 | Data output file format | Per-contig imputed VCFs with index files                                                                       | Workflow outputs                                                    |
 | Containers              | GLIMPSE2, bcftools/samtools, Python, custom SV tooling containers                                              | Runtime blocks                                                      |
-| Resource optimization   | Parallelization by sample batch, chromosome, chunk, and pop region                                             | Workflow architecture                                               |
+| Resource optimization   | Parallelization by sample batch, chromosome, chunk, and pop region; predefined machine tiers for GLIMPSE2 phasing, with a rerun on a larger machine after an out-of-memory failure | Workflow architecture                                               |
 
 ### Inputs
 
@@ -58,7 +58,10 @@ This gateway workflow expects manifest- or array-based GVCF inputs plus SV panel
 | `ref_dict` | Reference dictionary used in header updates. |
 | `chunked_panel_json` | JSON describing chunk bins and regions by chromosome. |
 | `extra_phase_args` | Command-line arguments passed to `GLIMPSE2_phase`. Default value is the default in the workflow input block. |
-| `glimpse_phase_cpu_override` | Optional CPU override for GLIMPSE2 chunk phasing. If unset, the batch workflow defaults to `4` threads. |
+| `glimpse_phase_cpu_override` | Optional override for the number of threads used by GLIMPSE2 chunk phasing. If unset, the batch workflow defaults to `4` threads. The number of vCPUs is set by the machine type (see `glimpse_phase_machine_tiers`). |
+| `glimpse_phase_machine_tiers` | Table of predefined machine types available to GLIMPSE2 chunk phasing, as an array of `{"mem_gb": <Int>, "machine_type": "<GCP machine type>"}` objects. Defaults to the C3D table shown in [GLIMPSE2 phase machine tiers and out-of-memory retry](#glimpse2-phase-machine-tiers-and-out-of-memory-retry). |
+| `glimpse_phase_oom_retry_tier_step` | Number of tiers to move up the table when a phasing chunk is rerun after running out of memory; `0` disables the rerun (default: `1`). |
+| `glimpse_phase_allowed_return_codes` | Return codes the first phasing attempt is allowed to exit with; any non-zero code in the list triggers the rerun on a larger machine (default: `[0, 137]`, where `137` is an out-of-memory kill). |
 | `pop_glimpse2_panel_resources_json` | JSON containing panel resources used in pop/marginalize processing. |
 | `merge_batch_sizes` | Parameterizable batch sizes per hierarchical merge level (default: `[100]`). |
 | `merge_do_localization` | Booleans indicating whether to localize input files at each corresponding hierarchical merge level (default: `[true]`). |
@@ -121,11 +124,53 @@ The `Glimpse2SVImputationBatch` workflow is the per-batch subworkflow used by `G
 
 | Step | Purpose |
 |----------------------------------------------------|--------------------------------------------------------------------------|
-| `ChunkedGLIMPSE2Phase` | Run `GLIMPSE2_phase` over each chunk for each chromosome |
+| `SelectGlimpsePhaseMachineTypes` | Choose, for each chunk, the machine type for the first phasing attempt and the machine type to rerun on after an out-of-memory failure |
+| `ChunkedGLIMPSE2Phase_Try1` (`GLIMPSE2Phase`) | Run `GLIMPSE2_phase` over each chunk for each chromosome on its first machine type |
+| `ChunkedGLIMPSE2Phase_Try2` (`GLIMPSE2Phase`, conditional) | Rerun `GLIMPSE2_phase` on the larger machine type for chunks whose first attempt ran out of memory, resuming from the first attempt's checkpoint when one exists |
 | `GLIMPSE2Ligate` | Ligate chunk-level phased outputs into one chromosome-level BCF |
 | `UpdateHeader` | Rebuild/update headers with dictionary and optional pipeline line |
 | `PopAndMarginalizeCollisions` | Apply pop/marginalize processing over one or more regions per chromosome |
 | `ConcatPopAndMarginalizeCollisions` (`ConcatBcfs`) | Concatenate regional popped BCFs into one popped BCF per chromosome |
+
+### GLIMPSE2 phase machine tiers and out-of-memory retry
+
+GLIMPSE2 chunk phasing runs on predefined Google Cloud machine types chosen from a table of tiers, and a chunk that runs out of memory is rerun once on a larger machine by the workflow itself.
+
+**Machine selection.** Each chunk's memory request (in GB) is read from `phase_base_mem` in `chunked_panel_json`; a chunk without a value there requests 16 GB. `SelectGlimpsePhaseMachineTypes` assigns each chunk the smallest tier whose `mem_gb` is at least the request, or the largest tier if none is. The rerun machine is `glimpse_phase_oom_retry_tier_step` tiers further up the table, capped at the largest tier. The table does not need to be sorted.
+
+The default table is:
+
+| `mem_gb` | `machine_type` |
+|----------|-------------------|
+| 8 | `c3d-highcpu-4` |
+| 16 | `c3d-standard-4` |
+| 32 | `c3d-highmem-4` |
+| 64 | `c3d-highmem-8` |
+| 128 | `c3d-highmem-16` |
+| 240 | `c3d-highmem-30` |
+| 480 | `c3d-highmem-60` |
+
+To use a different machine family or different sizes, supply `glimpse_phase_machine_tiers`, for example:
+
+```json
+"Glimpse2SVImputation.glimpse_phase_machine_tiers": [
+  {"mem_gb": 16,  "machine_type": "n2d-standard-4"},
+  {"mem_gb": 32,  "machine_type": "n2d-highmem-4"},
+  {"mem_gb": 64,  "machine_type": "n2d-highmem-8"},
+  {"mem_gb": 128, "machine_type": "n2d-highmem-16"}
+]
+```
+
+`mem_gb` is only used to match chunks to tiers; the machine type determines the memory and vCPUs the task actually gets. The phase task does not set a `memory` runtime attribute.
+
+**What happens to each chunk.**
+
+1. `ChunkedGLIMPSE2Phase_Try1` runs on the chunk's first machine type.
+2. If it exits with a non-zero code listed in `glimpse_phase_allowed_return_codes` (by default `137`, an out-of-memory kill), the call is treated as finished without outputs, and `ChunkedGLIMPSE2Phase_Try2` runs on the rerun machine type. If the first attempt had written a GLIMPSE2 checkpoint, the second attempt resumes from it; otherwise it starts from the beginning.
+3. A chunk that is already on the largest tier (or when `glimpse_phase_oom_retry_tier_step` is `0`) has no larger machine to move to, so an out-of-memory exit is an ordinary failure.
+4. `ChunkedGLIMPSE2Phase_Try2` only accepts a zero return code.
+
+Any other failure of either attempt, including an out-of-memory failure that is not tolerated, is retried up to three times on the same machine type (`maxRetries: 3`) and then fails the workflow. Preemptions are handled separately: both attempts are preemptible, and a preempted attempt is restarted and resumes from its own most recently saved checkpoint.
 
 ### Batch outputs
 
@@ -201,6 +246,7 @@ The `InputQC` workflow validates manifest-level and GVCF-level readiness before 
 ## Important notes
 
 - Runtime parameters are optimized for Broad's Google Cloud Platform implementation.
+- GLIMPSE2 chunk phasing uses predefined machine types (C3D by default), so the Google Cloud project needs quota for the machine family in use. See [GLIMPSE2 phase machine tiers and out-of-memory retry](#glimpse2-phase-machine-tiers-and-out-of-memory-retry).
 
 ## Contact us
 

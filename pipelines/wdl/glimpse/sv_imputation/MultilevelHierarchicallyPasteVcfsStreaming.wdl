@@ -6,7 +6,7 @@ import "../../../../tasks/wdl/Glimpse2SVImputationTasks.wdl" as Glimpse2SVImputa
 
 workflow MultilevelHierarchicallyMergeVcfs {
     # if this changes, update the multilevel_merge_pipeline_version value in PreprocessPLsGVCF.wdl and Glimpse2SVImputation.wdl
-    String pipeline_version = "1.0.6"
+    String pipeline_version = "1.0.7"
 
     input {
         Array[String]? vcfs_or_bcfs_array
@@ -235,7 +235,10 @@ task MergeVcfs {
             cat ~{write_lines(vcfs_or_bcfs_localize)} > merge_list.txt
         else
             echo "Slice-and-downloading regions via bcftools view..."
+            # fetch the access token with command tracing off, so that it is not written to the task log
+            set +x
             export GCS_OAUTH_TOKEN=$(gcloud auth application-default print-access-token)
+            set -x
 
             mkdir -p localized_subsets
 
