@@ -2,6 +2,18 @@
 
 Date: 2026-12-08
 
+## TL;DR
+
+With the new GATK image (`ah_var_store` build `44df4e2`), ReblockGVCF passes DRAGEN SQ-only chrM
+variant records through unchanged (ALT allele, FILTER, AD/AF/SQ, no GQ/PL), because
+`regenotypeVC` returns early on `isSomaticStyleGenotype` (added in broadinstitute/gatk#9445).
+GATK 4.6.1.0 turned each of them into a GQ0 hom-ref block, which is what our truth data holds and
+what the GATK author described as the intended behavior.
+
+So the code and the intent disagree: either GATK should send these records to GQ0 blocks instead
+of passing them through, or pass-through is acceptable and we regenerate truth for the one
+affected test sample (`NA12878.bge`, our only DRAGEN input).
+
 ## Summary
 
 The ReblockGVCF Scientific test fails on one sample of 14, `NA12878.bge`, after the GATK image
