@@ -17,7 +17,6 @@
   "snm3C.chromosome_sizes": "gs://pd-test-storage-private/snm3C-seq/input/scientific/novaseq_M16_G13/index_files/hg38.chrom.sizes",
   "snm3C.genome_fa": "gs://pd-test-storage-private/snm3C-seq/input/scientific/novaseq_M16_G13/index_files/hg38.fa",
   "snm3C.reference_cz": "gs://pd-test-storage-private/snm3C-seq/input/scientific/novaseq_M16_G13/index_files/hg38_allc.cz",
-  "snm3C.reference_cz_uri": "gs://pd-test-storage-private/snm3C-seq/input/scientific/novaseq_M16_G13/index_files/hg38_allc.cz",
   "snm3C.Hisat_paired_end.cpu_platform" : "Intel Cascade Lake",
   "snm3C.Hisat_single_end.cpu_platform" : "Intel Cascade Lake",
   "snm3C.Merge_sort_analyze.cpu_platform" : "Intel Cascade Lake",

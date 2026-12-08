@@ -17,8 +17,7 @@
 * Added the deduped BAMs as a new deduped_bam_tar_array output; previously they were written to a scratch directory and discarded with the VM
 * Added eighteen Lambda context columns to MappingSummary, which the new cemba_data revision emits for the lambda spike-in; they are zero for references without a chrL contig
 * Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: its md5, the cytozip version that built it, and its primary-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against
-* Added a required reference_cz_uri input recording where consumers can fetch reference_cz; it is written to cz_reference_metadata, since the localized execution path says only where the reference was read on that run
-* Changed the reference path stamped into each .cz header to mirror reference_cz_uri instead of the Cromwell localization path; the reference is symlinked to a path of the form /gs/bucket/object before bam_to_cz reads it, so a .cz file separated from cz_reference_metadata still names the published reference it was encoded against. The path is informational, since czip to_bgzip takes the reference explicitly; reference_cz_uri is now validated to be a <scheme>://<path> URI because the header path is derived from it
+* Added the reference's location to the header of every .cz output and to cz_reference_metadata; the pipeline records the URI that reference_cz was supplied with, so a .cz file separated from the rest of the run still names the reference it has to be decoded against, and reference_cz must now be given as a <scheme>://<path> URI rather than a local path. The record is informational, since czip to_bgzip takes the reference explicitly
 
 # 4.1.1
 2025-09-19 (Date of Last Commit)

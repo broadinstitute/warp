@@ -21,13 +21,6 @@ workflow snm3C {
         # wrong coordinates silently, with no error and nothing in the output to
         # reveal it.
         File reference_cz
-        # Where consumers of this run's .cz files can fetch reference_cz, as a
-        # durable URI (e.g. gs://bucket/path/hg38_allc.cz). Recorded verbatim in
-        # the cz_reference_metadata output. Required, because the outputs are
-        # unreadable without the reference and the pipeline cannot infer where
-        # anyone else can obtain it: the localized execution path records only
-        # where it was read on this run.
-        String reference_cz_uri
 
         String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
         String r2_adapter = "AGATCGGAAGAGCGTCGTGTAGGGA"
@@ -56,27 +49,27 @@ workflow snm3C {
         }
     }
 
-    # reference_cz_uri is parsed, not just recorded: reference_cz_mirror_path
-    # below is derived from it, and a value that is not a URI would silently
-    # produce a meaningless path in every output header.
+    # Where consumers of this run's .cz files can fetch the reference: written
+    # verbatim into the header of every .cz, and into cz_reference_metadata.
+    # Taken from reference_cz rather than declared separately so that it cannot
+    # disagree with the file actually read -- a declared URI is unchecked, and a
+    # stale or mistyped one would name the wrong reference in outputs that
+    # outlive this run, which is worse than recording nothing. A workflow-level
+    # File still holds the URI it was submitted with; only a task's File input
+    # is rewritten to a localized path.
+    String reference_cz_uri = reference_cz
+
+    # reference_cz_uri is recorded in files that outlive this workflow, so a
+    # value that is not a URI -- a reference supplied as a local path, say --
+    # would permanently record a location nobody else can fetch from. This also
+    # fails the run immediately if the coercion above ever yields a localized
+    # path instead of the submitted URI.
     if (sub(reference_cz_uri, "^[a-zA-Z0-9+.-]+://.+$", "") != "") {
         call utils.ErrorWithMessage as ErrorMessageInvalidReferenceUri {
         input:
-            message = "reference_cz_uri must be a URI of the form <scheme>://<path>, e.g. gs://bucket/hg38_allc.cz."
+            message = "reference_cz must be supplied as a URI of the form <scheme>://<path>, e.g. gs://bucket/hg38_allc.cz, because its location is recorded in every .cz output."
         }
     }
-
-    # cytozip stamps the reference path it is handed into the header of every
-    # .cz it writes, so that path is the only provenance an output file carries
-    # on its own. Handing it the Cromwell localization path would record where
-    # the reference happened to sit during this run, which tells a later reader
-    # nothing about where to obtain it. Instead the reference is symlinked to a
-    # path that mirrors reference_cz_uri, so the header holds a string that maps
-    # back to the published location: gs://bucket/obj -> /gs/bucket/obj, and
-    # back again by replacing the leading "/gs/" with "gs://". Derived once here
-    # because Merge_sort_analyze creates the symlink and ReferenceMetadata
-    # documents it, and the two must agree exactly.
-    String reference_cz_mirror_path = "/" + sub(reference_cz_uri, "://", "/")
 
     # version of the pipeline
     String pipeline_version = "5.0.0"
@@ -85,7 +78,6 @@ workflow snm3C {
         input:
             reference_cz = reference_cz,
             reference_cz_uri = reference_cz_uri,
-            reference_cz_mirror_path = reference_cz_mirror_path,
             genome_fa = genome_fa,
             plate_id = plate_id,
             pipeline_version = pipeline_version,
@@ -140,7 +132,7 @@ workflow snm3C {
                read_overlap_tar = Hisat_single_end.remove_overlaps_output_bam_tar,
                genome_fa = genome_fa,
                reference_cz = reference_cz,
-               reference_cz_mirror_path = reference_cz_mirror_path,
+               reference_cz_uri = reference_cz_uri,
                num_upstr_bases = num_upstr_bases,
                num_downstr_bases = num_downstr_bases,
                plate_id = plate_id,
@@ -812,9 +804,8 @@ task Merge_sort_analyze {
         File genome_fa
         String genome_base = basename(genome_fa)
         File reference_cz
-        # path the reference is symlinked to before bam_to_cz reads it; see the
-        # workflow-level declaration of the same name
-        String reference_cz_mirror_path
+        # recorded in the header of every .cz written below
+        String reference_cz_uri
         Int num_upstr_bases
         Int num_downstr_bases
 
@@ -867,17 +858,6 @@ task Merge_sort_analyze {
       # make directories
       mkdir ~{cromwell_root_dir}/output_bams
       mkdir ~{cromwell_root_dir}/temp
-
-      # Give cytozip a reference path that mirrors the published URI rather than
-      # the Cromwell localization path. bam_to_cz copies the path it is handed
-      # into the header of every .cz it writes -- it applies os.path.abspath,
-      # which leaves an already-absolute path untouched -- so this symlink is
-      # what makes each output file name its own reference. The stamp is
-      # informational: decoding takes the reference explicitly (czip to_bgzip
-      # -r), so a consumer does not need this path to exist.
-      echo "Symlink reference_cz to its published path"
-      mkdir -p "$(dirname "~{reference_cz_mirror_path}")"
-      ln -sf "~{reference_cz}" "~{reference_cz_mirror_path}"
 
       task() {
         local file=$1
@@ -948,11 +928,53 @@ task Merge_sort_analyze {
         # produces byte-identical output.
         # NOTE: convert_bam_strandness already defaults to True, which is what
         # hisat-3n data needs, so it is deliberately not passed.
-        # NOTE: reference= is the symlink created above, not ~{reference_cz};
-        # that is deliberate, and it is the string recorded in each .cz header.
+        #
+        # cytozip records a reference string in the header of every .cz it
+        # writes, which is the only provenance an output file carries once it is
+        # separated from the rest of the run. Left alone, bam_to_cz derives that
+        # string by abspath-ing the reference it reads, which would record the
+        # Cromwell localization path: where the file sat during this run, which
+        # tells a later reader nothing about where to obtain it. Writer already
+        # takes the string as a parameter, so it is overridden below to record
+        # reference_cz_uri instead. The header is read back afterwards so that a
+        # cytozip release that stops honouring the override fails the task
+        # rather than silently stamping the wrong location into every cell.
         start=$(date +%s)
         echo "Call bam_to_cz from deduped.bams"
-        python3 -c 'from cytozip import bam_to_cz;bam_to_cz(bam_path="~{cromwell_root_dir}/output_bams/'"${name}"'.bam",genome="'"$reference_fasta"'",reference="~{reference_cz_mirror_path}",output="'"$sample_id"'.cz",mode="mc_cov",num_upstr_bases=~{num_upstr_bases},num_downstr_bases=~{num_downstr_bases},save_count_df=True)'
+        # The heredoc body and its CODE terminator are deliberately at column 0.
+        # Cromwell strips the command block's common leading whitespace, so an
+        # indented terminator only closes the heredoc while every other line is
+        # indented at least as far; keeping both at column 0 is correct whatever
+        # the rest of the block does. Do not re-indent them.
+        python3 <<CODE
+import sys
+import cytozip.bam as cz_bam
+from cytozip import Reader
+
+uri = "~{reference_cz_uri}"
+output = "${sample_id}.cz"
+
+_Writer = cz_bam.Writer
+cz_bam.Writer = lambda *a, **k: _Writer(*a, **{**k, "message": uri})
+
+cz_bam.bam_to_cz(
+    bam_path="~{cromwell_root_dir}/output_bams/${name}.bam",
+    genome="$reference_fasta",
+    reference="~{reference_cz}",
+    output=output,
+    mode="mc_cov",
+    num_upstr_bases=~{num_upstr_bases},
+    num_downstr_bases=~{num_downstr_bases},
+    save_count_df=True,
+)
+
+stamped = Reader(output).header["message"]
+if stamped != uri:
+    sys.exit(
+        "cytozip no longer honours the Writer message override: %s records %r, "
+        "expected %r" % (output, stamped, uri)
+    )
+CODE
         end=$(date +%s)
         elapsed=$((end - start))
         echo "Elapsed time to bam_to_cz $elapsed seconds"
@@ -1192,25 +1214,23 @@ task Summary {
 # writes that identity next to them.
 #
 # Three things are recorded, because they answer different questions:
-#   - reference_cz_uri, a durable location a consumer can actually fetch from.
-#     The pipeline cannot infer this: the localized execution path says where
-#     the reference was read on this run, which is not where anyone else can
-#     get it, so the caller is required to declare it.
+#   - reference_cz_uri, the location this run read the reference from, which
+#     is a durable URI rather than the localized execution path because the
+#     workflow takes it from the reference_cz input before localization.
 #   - its md5, which identifies the file even if the URI is later overwritten.
 #   - its per-chromosome cytosine counts, which an mc_cov .cz reproduces exactly
 #     (one row per reference position). That lets a consumer holding only the
 #     outputs check a candidate reference with `czip summary`, without needing
 #     this file, the URI, or the original reference.
 #
-# Each .cz also carries the reference path in its own header (see
-# reference_cz_mirror_path in the workflow), so a single output file separated
-# from this one still names its reference. What it does not carry is the md5 or
-# the cytosine counts, which is why this file is written as well.
+# Each .cz also carries reference_cz_uri in its own header, so a single output
+# file separated from this one still names its reference. What it does not
+# carry is the md5 or the cytosine counts, which is why this file is written
+# as well.
 task ReferenceMetadata {
     input {
         File reference_cz
         String reference_cz_uri
-        String reference_cz_mirror_path
         File genome_fa
         String plate_id
         String pipeline_version
@@ -1255,14 +1275,12 @@ task ReferenceMetadata {
             echo "cytozip_version      ${cz_ver}"
             echo
             echo "## reference_cz -- required to read the .cz outputs"
-            echo "# cz_header_path is the string stamped into every output .cz, readable"
-            echo "# with \`czip header -I <cell>.cz\`. It mirrors published_uri, so a cell"
-            echo "# file on its own still names its reference: restore \"://\" after the"
-            echo "# scheme and drop the leading \"/\" to get the URI back."
+            echo "# published_uri is also written into the header of every output .cz,"
+            echo "# readable with \`czip header -I <cell>.cz\`, so a cell file on its own"
+            echo "# still names the reference it was encoded against."
             echo "# built_by_cytozip is the reference's own header stamp, which encodes"
             echo "# 0.4.5 as \"0.45\"; read it against cytozip_version with that in mind."
             echo "published_uri        ~{reference_cz_uri}"
-            echo "cz_header_path       ~{reference_cz_mirror_path}"
             echo "reference_md5        ${ref_md5}"
             echo "size_bytes           ${ref_size}"
             echo "built_by_cytozip     ${ref_builder}"
