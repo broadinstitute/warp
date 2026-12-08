@@ -14,12 +14,10 @@ workflow snm3C {
         File tarred_index_files
         File genome_fa
         File chromosome_sizes
-        # Reference .cz listing every cytosine position in genome_fa, built with
-        # `czip build_ref -g <genome_fa>`. mc_cov mode stores only the mc and cov
-        # columns and recovers positions from this file, so it must be the one
-        # built from the same genome_fa: a mismatched reference decodes to the
-        # wrong coordinates silently, with no error and nothing in the output to
-        # reveal it.
+        # Reference .cz of every cytosine position in genome_fa, built with
+        # `czip build_ref -g <genome_fa>`. Must be built from the same genome_fa:
+        # mc_cov mode takes coordinates from it, and a mismatch decodes to the
+        # wrong positions silently. See the snM3C docs for reference_cz.
         File reference_cz
 
         String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
@@ -49,21 +47,15 @@ workflow snm3C {
         }
     }
 
-    # Where consumers of this run's .cz files can fetch the reference: written
-    # verbatim into the header of every .cz, and into cz_reference_metadata.
-    # Taken from reference_cz rather than declared separately so that it cannot
-    # disagree with the file actually read -- a declared URI is unchecked, and a
-    # stale or mistyped one would name the wrong reference in outputs that
-    # outlive this run, which is worse than recording nothing. A workflow-level
-    # File still holds the URI it was submitted with; only a task's File input
-    # is rewritten to a localized path.
+    # Where consumers can fetch the reference; written into every .cz header and
+    # into cz_reference_metadata. Derived from reference_cz rather than declared
+    # separately so it cannot name a file other than the one actually read. A
+    # workflow-level File still holds the submitted URI; only a task's File is
+    # rewritten to a localized path.
     String reference_cz_uri = reference_cz
 
-    # reference_cz_uri is recorded in files that outlive this workflow, so a
-    # value that is not a URI -- a reference supplied as a local path, say --
-    # would permanently record a location nobody else can fetch from. This also
-    # fails the run immediately if the coercion above ever yields a localized
-    # path instead of the submitted URI.
+    # A non-URI value would record a location nobody else can fetch from, and
+    # would also mean the coercion above yielded a localized path.
     if (sub(reference_cz_uri, "^[a-zA-Z0-9+.-]+://.+$", "") != "") {
         call utils.ErrorWithMessage as ErrorMessageInvalidReferenceUri {
         input:
@@ -915,37 +907,26 @@ task Merge_sort_analyze {
             reference_fasta="$WORKING_DIR/reference/~{genome_base}"
         fi
 
-        # mode="mc_cov" stores only the mc and cov columns; position, strand and
-        # context come from reference_cz, which every cell shares. That makes the
-        # per-cell files ~78% smaller than ALLC, against ~53% for mode="full", and
-        # lets downstream tools join cells by row index instead of by coordinate.
-        # The tradeoff is that an mc_cov file cannot be read, or converted back to
-        # ALLC, without the matching reference.
-        # NOTE: the ReferenceMetadata task reports this mode from its own separate
-        # literal, so a change here has to be made there too or the metadata lies.
-        # Called as a Python function rather than through the czip CLI, on Wubin
-        # Ding's recommendation: it avoids a fresh interpreter start per cell and
-        # produces byte-identical output.
-        # NOTE: convert_bam_strandness already defaults to True, which is what
-        # hisat-3n data needs, so it is deliberately not passed.
+        # mc_cov mode, and why the outputs need reference_cz to be read, are
+        # explained in the snM3C docs under "Creates cytozip .cz files".
+        # NOTE: ReferenceMetadata repeats the mode as its own literal; change
+        # both together or the metadata lies.
+        # convert_bam_strandness already defaults to True, which hisat-3n data
+        # needs, so it is deliberately not passed. Called as a Python function
+        # rather than through the czip CLI, on Wubin Ding's recommendation: it
+        # avoids an interpreter start per cell and is byte-identical.
         #
-        # cytozip records a reference string in the header of every .cz it
-        # writes, which is the only provenance an output file carries once it is
-        # separated from the rest of the run. Left alone, bam_to_cz derives that
-        # string by abspath-ing the reference it reads, which would record the
-        # Cromwell localization path: where the file sat during this run, which
-        # tells a later reader nothing about where to obtain it. Writer already
-        # takes the string as a parameter, so it is overridden below to record
-        # reference_cz_uri instead. The header is read back afterwards so that a
-        # cytozip release that stops honouring the override fails the task
-        # rather than silently stamping the wrong location into every cell.
+        # Left alone, bam_to_cz stamps the header with the abspath of the
+        # reference it read -- the Cromwell localization path, useless to a
+        # later reader. Writer takes that string as a parameter, so it is
+        # overridden with reference_cz_uri and read back, so that a cytozip
+        # release that stops honouring the override fails the task instead of
+        # silently stamping the wrong location into every cell.
         start=$(date +%s)
         echo "Call bam_to_cz from deduped.bams"
-        # The heredoc body and its CODE terminator are deliberately at column 0.
-        # Cromwell strips the command block's common leading whitespace, so an
-        # indented terminator only closes the heredoc while every other line is
-        # indented at least as far; keeping both at column 0 is correct whatever
-        # the rest of the block does. Do not re-indent them.
+        # Heredoc body and CODE terminator are deliberately at column 0: Cromwell
+        # strips the block's common indent, so an indented terminator is fragile.
+        # Do not re-indent them.
         python3 <<CODE
 import sys
 import cytozip.bam as cz_bam
@@ -1205,28 +1186,14 @@ task Summary {
     }
 }
 
-# Records which reference_cz the .cz outputs were encoded against.
-#
-# An mc_cov .cz stores no coordinates of its own, and nothing about the file
-# makes a wrong reference obvious: decoding against a mismatched build produces
-# plausible-looking records at the wrong positions, with no error. The outputs
-# are therefore only meaningful alongside an identified reference, so this task
-# writes that identity next to them.
-#
-# Three things are recorded, because they answer different questions:
-#   - reference_cz_uri, the location this run read the reference from, which
-#     is a durable URI rather than the localized execution path because the
-#     workflow takes it from the reference_cz input before localization.
-#   - its md5, which identifies the file even if the URI is later overwritten.
-#   - its per-chromosome cytosine counts, which an mc_cov .cz reproduces exactly
-#     (one row per reference position). That lets a consumer holding only the
-#     outputs check a candidate reference with `czip summary`, without needing
-#     this file, the URI, or the original reference.
-#
-# Each .cz also carries reference_cz_uri in its own header, so a single output
-# file separated from this one still names its reference. What it does not
-# carry is the md5 or the cytosine counts, which is why this file is written
-# as well.
+# Identifies the reference_cz the .cz outputs were encoded against, which they
+# cannot be read without. Records three things that answer different questions:
+# the URI to fetch it from, its md5 (which still identifies it if that URI is
+# overwritten), and its per-chromosome cytosine counts. An mc_cov .cz holds one
+# row per reference cytosine, so it reproduces those counts exactly: a consumer
+# holding only the outputs can check a candidate reference with `czip summary`,
+# without this file or the original. The URI is also in each .cz header; the
+# md5 and counts are not, which is why this file is written too.
 task ReferenceMetadata {
     input {
         File reference_cz
