@@ -178,6 +178,10 @@ task GLIMPSE2Phase {
         }
     }
 
+    meta {
+        volatile: true
+    }
+
     Int disk_size_gb = 2*ceil(size(input_vcf_or_bcf, "GiB") + size(panel_split_chunk_bin, "GiB") + size(genetic_map, "GiB") + 30)
 
     command <<<
