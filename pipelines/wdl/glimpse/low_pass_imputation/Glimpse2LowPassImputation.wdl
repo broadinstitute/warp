@@ -5,6 +5,7 @@ import "../../../../tasks/wdl/Glimpse2LowPassImputationTasks.wdl" as Glimpse2Low
 import "./LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl" as MultilevelMerge
 
 workflow Glimpse2LowPassImputation {
+    String pipeline_version = "2.2.0"
     String batch_pipeline_version = "2.1.0"
     String multilevel_merge_pipeline_version = "1.0.1"
     String quota_consumed_version = "1.0.2"
@@ -98,13 +99,9 @@ workflow Glimpse2LowPassImputation {
                 call_indels = call_indels,
                 calling_batch_size = calling_batch_size,
                 glimpse_phase_cpu_override = glimpse_phase_cpu_override,
-<<<<<<< HEAD
-=======
                 glimpse_phase_machine_tiers = glimpse_phase_machine_tiers,
                 glimpse_phase_oom_retry_tier_step = glimpse_phase_oom_retry_tier_step,
                 glimpse_phase_allowed_return_codes = glimpse_phase_allowed_return_codes,
-                gatk_docker = gatk_docker,
->>>>>>> 8f27c7e04 (Use predefined machine types with WDL-implemented retry for Phase task in lpWGS imputation.)
                 glimpse_docker = glimpse_docker
         }
     }

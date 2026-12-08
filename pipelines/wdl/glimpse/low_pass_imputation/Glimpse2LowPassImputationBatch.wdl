@@ -315,7 +315,7 @@ task ComputeShardsAndMemoryPerShard {
 
         # calculate memory usage and save to file
         df['mem_gb'] = df['base_gb']
-        df['mem_gb'] = df['mem_gb'].apply(lambda x: min(256, int(np.ceil(x))))  # cap at 256 GB
+        df['mem_gb'] = df['mem_gb'].apply(lambda x: min(240, int(np.ceil(x))))  # cap at 240 GB to match C3D VM tier
         df['mem_gb'].to_csv('memory_per_chunk.tsv', sep='\t', index=False, header=None)
         EOF
     >>>
