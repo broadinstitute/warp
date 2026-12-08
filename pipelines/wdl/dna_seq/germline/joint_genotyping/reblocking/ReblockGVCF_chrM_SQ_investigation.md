@@ -93,8 +93,13 @@ truth: chrM  16421  .  A  <NON_REF>    .  .          END=16421    GT:DP:GQ      
   GATK commit `c5f023e5e` (broadinstitute/gatk#9445) added it. The GATK integration test
   `testDragenMitochondrialSQPassthrough` asserts that SQ records come out unchanged, with no GQ
   or PL added.
-- **The GQ0 replacement does exist in the new build**, but only for a different kind of record:
-  DRAGEN targeted-caller records that have no `<NON_REF>` allele (broadinstitute/gatk#9453).
+- **A possible source of the mismatch with the stated intent.** The branch holds two separate
+  DRAGEN fixes that handle records in opposite ways. SQ-only records (our chrM case,
+  broadinstitute/gatk#9445) are copied through unchanged. DRAGEN "targeted-caller" records,
+  which have no `<NON_REF>` allele (broadinstitute/gatk#9453), are replaced with a GQ0 0/0
+  block. So "replace with GQ0 ref calls" is real behavior in this build, but it applies to the
+  second kind of record, not to ours. That this explains the GATK author's description is our
+  guess, not something we confirmed.
 
 ## What we ruled out
 
