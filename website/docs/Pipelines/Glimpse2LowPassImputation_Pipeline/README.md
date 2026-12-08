@@ -1,207 +1,213 @@
 ---
 sidebar_position: 1
-slug: /Pipelines/Glimpse2LowpassImputation_Pipeline/README
+slug: /Pipelines/Glimpse2LowPassImputation_Pipeline/README
 ---
 
-# GLIMPSE2 Low Pass Imputation Overview
+# GLIMPSE2 Low-Pass Imputation Overview
 
-|                                                      Pipeline Version                                                      | Date Updated |        Documentation Author        |                             Questions or Feedback                              |
-|:--------------------------------------------------------------------------------------------------------------------------:|:------------:|:----------------------------------:|:------------------------------------------------------------------------------:|
-| [Glimpse2LowPassImputation_v0.0.10 (pre-release)](https://github.com/broadinstitute/warp/releases?q=Glimpse&expanded=true) |  May, 2026   | Terra Scientific Pipeline Services | Please [file an issue in WARP](https://github.com/broadinstitute/warp/issues). |
+|                                                      Pipeline Version                                                      | Date Updated  |        Documentation Author        |                             Questions or Feedback                              |
+|:--------------------------------------------------------------------------------------------------------------------------:|:-------------:|:----------------------------------:|:------------------------------------------------------------------------------:|
+| See [changelog](https://github.com/broadinstitute/warp/blob/develop/pipelines/wdl/glimpse/low_pass_imputation/Glimpse2LowPassImputation.changelog.md) for version information. | See changelog | Terra Scientific Pipeline Services | Please [file an issue in WARP](https://github.com/broadinstitute/warp/issues). |
 
-## Introduction to the GLIMPSE2 Low Pass Imputation pipeline
-The GLIMPSE2 Low Pass Imputation pipeline imputes missing genotypes from a list of low-pass CRAM/CRAI files (or a sample manifest pointing to GCS file paths) using a large genomic reference panel. It uses GLIMPSE2 as the imputation tool. Overall, the pipeline splits samples into batches, performs variant calling and imputation on each batch across genomic chunks, and merges the results into a final multi-sample VCF. It outputs the imputed VCF along with key imputation metrics.
+## Introduction to the GLIMPSE2 Low-Pass Imputation pipeline
+
+The GLIMPSE2 Low-Pass Imputation pipeline imputes missing genotypes from a manifest of input low-pass CRAM/CRAI paths (or from CRAM/CRAI arrays that are converted to a manifest) using a large genomic reference panel. It uses `bcftools`-based variant calling, GLIMPSE2-based phasing and ligation, and cohort-aware hierarchical merge/re-annotation to produce final per-contig imputed VCF outputs along with sample-level QC metrics.
 
 ## GLIMPSE2 Low-Pass Imputation Summary
 
-The `Glimpse2LowPassImputation` workflow is a WDL-based pipeline for low-pass whole genome imputation using [GLIMPSE2](https://odelaneau.github.io/GLIMPSE/).  
-This top-level workflow is now a gateway that scales to large cohorts by splitting samples into batches, running a per-batch imputation subworkflow, then merging batch outputs back into cohort-level results.
+The `Glimpse2LowPassImputation` workflow is a WDL-based pipeline for low-pass whole genome imputation using [GLIMPSE2](https://odelaneau.github.io/GLIMPSE/).
+This top-level workflow acts as a gateway that scales to large cohorts by splitting samples into batches, running a per-batch imputation subworkflow, then merging per-batch results back into cohort-level per-contig VCFs.
 
-The workflow processes each requested contig independently, imputes each sample batch against reference-defined chunks, ligates chunk outputs per batch/contig, merges sample columns across batches, recomputes AF/INFO annotations, and gathers contig outputs into final genome-wide files.
+The workflow processes requested contigs independently, calls candidate variants from CRAMs at reference panel sites, phases and ligates imputed chunks, dynamically splits contigs into sub-regions using the FASTA index, hierarchically merges batch sample columns per region, recomputes AF/INFO across all samples, optionally filters by INFO threshold, optionally censors values of RAF below threshold, concatenates regions, and indexes final outputs along with computing sample QC metrics.
 
 ![](pipeline.png)
 
 ### Pipeline Features
 
-| Pipeline features       | Description                                                                                                        | Source                                                                   |
-|-------------------------|--------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| Assay type              | Low-pass whole genome imputation using GLIMPSE2                                                                    | [GLIMPSE2](https://odelaneau.github.io/GLIMPSE/)                         |
-| Overall workflow        | CRAM calling, shard-based phasing/imputation, ligation, batch merge, and QC                                        | Defined in `Glimpse2LowPassImputation.wdl` + imported subworkflows/tasks |
-| Workflow language       | WDL 1.0                                                                                                            | [openWDL](https://github.com/openwdl/wdl)                                |
-| Sub-workflows           | Gateway workflow + `Glimpse2LowPassImputationBatch`                                                                | Imported from `Glimpse2LowPassImputationBatch.wdl`                       |
-| Genomic processing      | Contig-by-contig and reference-chunk-based processing                                                              | Workflow scatter logic                                                   |
-| Cohort scalability      | Inputs optionally specified via `cram_manifest`, sample batching (`sample_batch_size`) then per-contig batch merge | Gateway orchestration in `Glimpse2LowPassImputation.wdl`                 |
-| Algorithms              | `bcftools` mpileup/call/norm/merge + GLIMPSE2 phase/ligate + post-merge re-annotation                              | Task commands in batch and task WDLs                                     |
-| Quality control         | Sample QC metrics and optional coverage-metrics aggregation                                                        | `CollectQCMetrics`, `CombineCoverageMetrics`                             |
-| Data input file format  | CRAM/CRAI arrays with sample IDs                                                                                   | Workflow input block                                                     |
-| Data output file format | Imputed VCFs, indexes, md5s, and QC/coverage metric tables                                                         | Workflow outputs                                                         |
-| Containers              | GATK, GLIMPSE2, bcftools/samtools suite, Hail, Python, Ubuntu                                                      | Runtime blocks                                                           |
-| Resource optimization   | Parallelization by sample batch, contig, and reference shard                                                       | Workflow architecture                                                    |
+| Pipeline features       | Description                                                                                                                | Source                                                                   |
+|-------------------------|----------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| Assay type              | Low-pass whole genome imputation using GLIMPSE2                                                                            | [GLIMPSE2](https://odelaneau.github.io/GLIMPSE/)                         |
+| Overall workflow        | Manifest normalization, CRAM calling, chunked phase/ligate, header updates, hierarchical merge, and AF/INFO re-annotation  | Defined in `Glimpse2LowPassImputation.wdl` + imported subworkflows/tasks |
+| Workflow language       | WDL 1.0                                                                                                                    | [openWDL](https://github.com/openwdl/wdl)                                |
+| Sub-workflows           | Gateway workflow + `Glimpse2LowPassImputationBatch` + `MultilevelHierarchicallyMergeVcfs`                                  | Imported from sibling WDLs in `low_pass_imputation/`                     |
+| Genomic processing      | Contig-by-contig processing with nested reference-chunk and postprocessing-region scatters                                 | Workflow scatter logic                                                   |
+| Cohort scalability      | Input manifest splitting via `sample_batch_size`, then hierarchical per-contig batch merge                                 | Gateway orchestration in `Glimpse2LowPassImputation.wdl`                 |
+| Algorithms              | `bcftools` mpileup/call/norm/merge + GLIMPSE2 phase/ligate + custom paste/concat + cohort AF/INFO recomputation            | Task commands in batch and task WDLs                                     |
+| Quality control         | Sample QC metrics                                                                                                          | `CollectQCMetrics`                                                       |
+| Data input file format  | CRAM/CRAI manifest or CRAM/CRAI arrays                                                                                     | Workflow input block                                                     |
+| Data output file format | Per-contig imputed VCFs, index files, MD5 checksums, and QC metrics                                                        | Workflow outputs                                                         |
+| Containers              | GATK, GLIMPSE2, bcftools/samtools, Python, custom imputation Rust tooling containers                                       | Runtime blocks                                                           |
+| Resource optimization   | Parallelization by sample batch, contig, reference chunk, and postprocessing shard region                                  | Workflow architecture                                                    |
 
 ### Inputs
 
-This gateway workflow expects CRAM-based inputs and a GLIMPSE2-compatible reference panel layout.
+This gateway workflow expects manifest- or array-based CRAM inputs and a GLIMPSE2-compatible reference panel layout.
 
-| Input                            | Description                                                                                                                                                                                                                                                |
+| Input | Description |
 |----------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `cram_manifest`                  | Optional manifest TSV file containing columns (including header line) of sample_id, cram_path, and cram_index_path referring to cloud-hosted input files to be imputed. This or all three array inputs (crams, cram_indices, sample_ids) must be provided. |
-| `crams`                          | Optional array of input CRAMs                                                                                                                                                                                                                              |
-| `cram_indices`                   | Optional array of CRAI files corresponding to `crams`                                                                                                                                                                                                      |
-| `sample_ids`                     | Optional array of sample ID strings corresponding to CRAM inputs                                                                                                                                                                                           |
-| `contigs`                        | Array of contigs/chromosomes to process                                                                                                                                                                                                                    |
-| `reference_panel_prefix`         | Directory/prefix containing `sites.<contig>.vcf.gz`, `sites_table.<contig>.gz`, and `reference_chunks.<contig>.txt`                                                                                                                                        |
-| `fasta`                          | Reference FASTA                                                                                                                                                                                                                                            |
-| `fasta_index`                    | FASTA index                                                                                                                                                                                                                                                |
-| `output_basename`                | Basename for intermediate and final outputs                                                                                                                                                                                                                |
-| `ref_dict`                       | Reference dictionary used during ligation/header normalization                                                                                                                                                                                             |
-| `impute_reference_only_variants` | Whether to impute reference-only variants (default: `false`)                                                                                                                                                                                               |
-| `call_indels`                    | Whether to include indels during calling/imputation (default: `false`)                                                                                                                                                                                     |
-| `calling_batch_size`             | Batch size for CRAM calling inside each batch subworkflow (default: `100`)                                                                                                                                                                                 |
-| `sample_batch_size`              | Batch size at gateway level for splitting very large cohorts (default: `1000`)                                                                                                                                                                             |
-| `glimpse_phase_cpu_override`     | Optional cpu override for GlimpsePhase task (default: `4`)                                                                                                                                                                                                 |
-| `pipeline_header_line`           | Optional additional header lines to add to the output VCF                                                                                                                                                                                                  |
-| `gatk_docker`                    | GATK Docker image                                                                                                                                                                                                                                          |
-| `glimpse_docker`                 | GLIMPSE2 Docker image                                                                                                                                                                                                                                      |
-| `docker_merge`                   | Docker used for merge/re-annotation step                                                                                                                                                                                                                   |
-| `info_filter_for_inclusion`      | Optional minimum INFO score threshold; variants below this value are excluded from the final output VCF (default: `0.0`)                                                                                                                                   |
+| `crams` | Optional array of input CRAM paths. If both arrays and a manifest are supplied, arrays take precedence. |
+| `cram_indices` | Optional array of matching CRAI paths for `crams`. |
+| `cram_manifest` | Optional manifest TSV used when input arrays are not provided. The workflow expects the manifest to contain `cram_path` and `cram_index_path` columns. |
+| `output_basename` | Basename used for intermediate and final outputs. |
+| `raf_censoring_threshold` | Remove RAF annotations for sites with RAF `<=` this value; default `0.0` (disabled). |
+| `info_filter_for_inclusion` | Optional INFO threshold for variant inclusion; variants with INFO below this value are excluded from the final output VCFs; default `0.0` (disabled). |
+| `contigs` | Contigs/chromosomes to process. |
+| `reference_panel_prefix` | Prefix for the reference panel files, ending in `/`; expected files include `sites.<contig>.vcf.gz`, `sites_table.<contig>.gz`, and `reference_chunks.<contig>.txt`. |
+| `fasta` | Reference FASTA used for CRAM splitting and variant calling. |
+| `fasta_index` | FASTA index for `fasta` used for dynamic postprocessing region splitting. |
+| `ref_dict` | Reference dictionary used in VCF header updates. |
+| `pipeline_header_line` | Optional additional header line added to output VCF headers. |
+| `impute_reference_only_variants` | Whether to impute reference-only variants; default `false`. |
+| `call_indels` | Whether to include indels during calling/imputation; default `false`. |
+| `calling_batch_size` | Internal calling batch size within each `Glimpse2LowPassImputationBatch` run; default `100`. |
+| `sample_batch_size` | Number of samples per batch for gateway-level scaling (default: `500`). |
+| `postprocessing_shard_size_bp` | Size of genomic shards (in base pairs) for parallelizing postprocessing steps; default `25000000` (25 Mb). |
+| `glimpse_phase_cpu_override` | Optional CPU override for GLIMPSE2 chunk phasing. If unset, the batch workflow defaults to `4` threads. |
+| `merge_batch_sizes` | Parameterizable batch sizes per hierarchical merge level (default: `[100]`). |
+| `merge_do_localization` | Booleans indicating whether to localize input files at each corresponding hierarchical merge level (default: `[true]`). |
+| `merge_timeouts_min` | Per-file download timeouts in minutes when streaming at each hierarchical merge level; `0` disables timeout (default: `[0]`). |
+| `gatk_docker` | Docker image used for GATK-based tasks. |
+| `glimpse_docker` | Docker image used for GLIMPSE2 phasing and ligation tasks. |
+| `docker_merge` | Docker image used for annotation extraction and AF/INFO re-annotation tasks. |
 
 ### Workflow Tasks
 
-The top-level workflow orchestrates batching, per-batch imputation, and cohort-level merging/re-annotation.
+The top-level workflow orchestrates batching, per-batch imputation, and contig-level hierarchical merge/finalization.
 
-| Task / Call                                          | Purpose                                                                 | Input Dependencies                                                                                     | Key Function                                                                                    |
-|------------------------------------------------------|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
-| `ConvertInputArraysToManifest`                       | Convert input CRAMs/CRAIs/sample IDs arrays into cram manifest          | `crams`, `cram_indices`, `sample_ids`                                                                  | Facilitates submission of very large sets of inputs via manifest file                           |
-| `SplitIntoSampleBatches`                             | Split CRAMs/CRAIs/sample IDs in cram manifest into sample-level batches | `crams`, `cram_indices`, `sample_ids` from inputs or derived from `cram_manifest`, `sample_batch_size` | Enables large-cohort scaling at gateway level                                                   |
-| `RunBatch` (`Glimpse2LowPassImputationBatch`)        | Run full low-pass imputation pipeline on each sample batch              | Batch-specific CRAMs/indices/sample IDs + reference inputs                                             | Produces per-batch, per-contig ligated imputed VCFs                                             |
-| `ExtractAnnotations`                                 | Extract AF/INFO annotations from each batch contig VCF                  | Batch ligated VCFs and indexes                                                                         | Captures annotations needed for post-merge recomputation                                        |
-| `MergeContigVcfs` (`MergeSampleChunksVcfsWithPaste`) | Merge sample columns across batch VCFs for one contig                   | Array of batch VCFs for contig                                                                         | Creates full-cohort contig VCF with aligned site lists                                          |
-| `RecomputeAndAnnotate`                               | Recompute AF/INFO across merged cohort and write updated contig VCF     | Merged contig VCF + extracted annotations                                                              | Restores cohort-correct annotations after paste-based merge                                     |
-| `FilterVcfByInfo`                                    | Filter variants below the INFO score threshold (optional)               | Re-aanotated VCF; only runs when `info_filter_for_inclusion` is supplied                               | Removes low-quality imputed variants from the final VCF                                         |
-| `SelectContigVariants`                               | Create variants-only contig VCF                                         | Re-annotated contig VCF                                                                                | Removes homozygous-reference-only records                                                       |
-| `UpdateHeaderVariants`                               | Update variants-only VCF header with reference info                     | Filtered VCF or re-annotated VCF                                                                       | Updates VCF headers with reference dictionary information and optionally adds pipeline metadata |
-| `CreateContigHomRefVcf`                              | Create hom-ref-sites-only contig VCF                                    | Re-annotated contig VCF                                                                                | Keeps homozygous-reference-only sites                                                           |
-| `UpdateHeaderHomRefOnly`                             | Update hom ref sites only VCF header with reference info                | Filtered VCF or re-annotated VCF                                                                       | Updates VCF headers with reference dictionary information and optionally adds pipeline metadata |
-| `MergeBatchCoverageMetrics`                          | Combine optional coverage metric files across batches                   | `RunBatch.coverage_metrics`                                                                            | Produces aggregated coverage table when metrics exist                                           |
-| `GatherVcfsNoIndex`                                  | Gather contig variant VCFs into genome-wide variant VCF                 | Variant-only contig VCFs                                                                               | Produces final genome-wide variant VCF                                                          |
-| `CreateVcfIndexAndMd5`                               | Index and checksum final variant VCF                                    | Filtered VCF (if `info_filter_for_inclusion` supplied) or gathered variant VCF                         | Creates `.tbi` and md5                                                                          |
-| `GatherVcfsNoIndexHomRefOnly`                        | Gather contig hom-ref-sites-only VCFs                                   | Hom-ref contig VCFs                                                                                    | Produces final genome-wide hom-ref-sites-only VCF                                               |
-| `CreateVcfIndexAndMd5HomRefOnly`                     | Index and checksum final hom-ref-sites-only VCF                         | Gathered hom-ref-sites-only VCF                                                                        | Creates `.tbi` and md5                                                                          |
-| `CollectQCMetrics`                                   | Compute sample QC metrics from final imputed variant VCF                | Filtered VCF (if `info_filter_for_inclusion` supplied) or gathered variant VCF                         | Generates sample-level QC report                                                                |
+| Task / Call | Purpose | Input Dependencies | Key Function |
+|------------------------------------------------------------|-----------------------------------------------------------------------------|------------------------------------------------------------------------------------|------------------------------------------------------------------|
+| `ConvertInputArraysToManifest` | Convert input CRAM/CRAI arrays into a manifest | `crams`, `cram_indices` | Supports large submissions via manifest abstraction |
+| `SplitIntoSampleBatches` (`SplitCramManifestIntoBatches`) | Split the manifest into sample-level batches | `cram_manifest_to_use`, `sample_batch_size` | Enables gateway-level cohort scaling |
+| `RunBatch` (`Glimpse2LowPassImputationBatch`) | Run per-batch low-pass calling, chunked phase/ligate, and header generation | Batch manifest + reference inputs + `calling_batch_size` + `ref_dict` | Produces per-batch per-contig ligated BCFs, indexes, and headers |
+| `CreateContigRegions` | Generate region shards for scalable parallel merging | `fasta_index`, `contig`, `postprocessing_shard_size_bp` | Parses FASTA index to generate balanced genomic shards |
+| `ExtractAnnotations` | Extract AF/INFO annotations from each batch contig BCF in shard regions | Per-batch-and-contig ligated BCF + index + `region` | Captures per-batch-and-shard annotations for cohort recomputation |
+| `MergeRegion` (`MultilevelHierarchicallyMergeVcfs`) | Hierarchically merge sample columns across batches for each shard | Arrays of per-batch-and-shard BCFs/indexes + merge configuration | Creates the full-cohort shard BCF |
+| `RecomputeAfInfoAndFilterInfoAndCensorRaf` (`RecomputeAndAnnotate`) | Recompute AF/INFO across the merged cohort and re-annotate for each shard and optionally filter by INFO and censor RAF | Merged per-shard BCF + annotations + sample counts + INFO and RAF thresholds | Restores cohort-correct AF/INFO values |
+| `ConcatAndFinalizeMultiBatch` (`ConcatAndFinalizeVcfs`) | Concat shards, apply updated header, and finalize VCF/index/md5 outputs | Per-shard re-annotated+filtered+censored VCFs + `updated_header` | Emits `concatenated_vcf`, index, and md5sum per contig |
+| `FilterInfoAndCensorRafAndFinalizeVcf` | Optionally filter by INFO and censor RAF, apply updated header, and finalize VCF/index/md5 outputs for single batches | Ligated contig BCF + index + thresholds + `updated_header` | Emits `filtered_vcf`, index, and md5sum per contig |
+| `GatherContigVcfsForQcMetrics` (`GatherVcfsNoIndex`) | Combine all finalized contig VCFs into one all-chromosome VCF | `finalized_contig_vcf` array | Provides a single VCF to calculate QC metrics |
+| `CollectQCMetrics` | Compute cohort-level QC metrics table | `GatherContigVcfsForQcMetrics.output_vcf` | Produces the final `qc_metrics` output |
 
 ### Outputs
 
-Upon successful completion, the workflow emits final genome-wide imputed outputs, corresponding index and checksum files, and QC metrics. Coverage metrics are optional.
+Upon successful completion, the workflow emits final per-contig imputed outputs, matching indexes and MD5 checksums, and a QC metrics table.
 
-| Output                                 | Description                                                     |
-|----------------------------------------|-----------------------------------------------------------------|
-| `imputed_vcf`                          | Final imputed multi-sample variant VCF                          |
-| `imputed_vcf_index`                    | Index file for final imputed VCF                                |
-| `imputed_vcf_md5sum`                   | MD5 checksum for final imputed VCF                              |
-| `imputed_hom_ref_sites_only_vcf`       | Final sites-only VCF containing homozygous-reference-only sites |
-| `imputed_hom_ref_sites_only_vcf_index` | Index file for hom-ref-sites-only VCF                           |
-| `imputed_hom_ref_sites_only_vcf_md5`   | MD5 checksum for hom-ref-sites-only VCF                         |
-| `qc_metrics`                           | Sample-level QC metrics table                                   |
-| `coverage_metrics`                     | Optional combined coverage metrics table                        |
-
+| Output | Description |
+|-----------------------|------------------------------------------------------------|
+| `imputed_vcfs` | Final per-contig imputed multi-sample VCF files |
+| `imputed_vcf_indexes` | Index files for final per-contig imputed VCF files |
+| `imputed_vcf_md5sums` | MD5 checksums for final per-contig imputed VCF files |
+| `qc_metrics` | Sample-level QC metrics table computed across all contigs |
 
 ## Glimpse2LowPassImputationBatch summary
 
-The `Glimpse2LowPassImputationBatch` workflow is the per-batch subworkflow used by the top-level `Glimpse2LowPassImputation` gateway workflow.  
-It is designed for cohorts up to roughly 1000 samples per batch, then returns contig-level ligated imputed VCFs that can be merged across batches upstream.
+The `Glimpse2LowPassImputationBatch` workflow is the per-batch subworkflow used by `Glimpse2LowPassImputation`. It is designed for cohorts up to roughly 1000 samples per batch, running variant calling from CRAMs and contig-level chunked phasing, ligation, and header generation for upstream cohort merge.
 
-### Batch Workflow Role
+### Batch inputs
 
-- runs low-pass variant calling from CRAMs at reference-panel sites
-- phases/imputes each contig in reference-defined chunks using GLIMPSE2
-- ligates chunk-level outputs back into one imputed VCF per contig
-- emits optional coverage metrics aggregated across chunks/contigs
+When run through `Glimpse2LowPassImputation`, most of these inputs are passed through from the gateway workflow. `ref_dict` and `pipeline_header_line` are new to the batch workflow because header generation (`UpdateHeader`) now runs per batch rather than in the top-level workflow.
 
-### Batch Inputs
+| Input | Description |
+|----------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| `contigs` | Contigs/chromosomes to process. |
+| `reference_panel_prefix` | Prefix for the reference panel files, ending in `/`; expected files include `sites.<contig>.vcf.gz`, `sites_table.<contig>.gz`, and `reference_chunks.<contig>.txt`. |
+| `cram_manifest` | Manifest TSV of CRAM/CRAI paths for the samples in this batch. |
+| `fasta` | Reference FASTA used for CRAM splitting and variant calling. |
+| `fasta_index` | FASTA index for `fasta`. |
+| `output_basename` | Basename used for intermediate and output files. |
+| `ref_dict` | Reference dictionary used to update the contig lines in each contig's VCF header. |
+| `pipeline_header_line` | Optional additional header line added to the updated headers; default `""` (none). |
+| `impute_reference_only_variants` | Whether to impute reference-only variants; default `false`. |
+| `call_indels` | Whether to include indels during calling/imputation; default `false`. |
+| `calling_batch_size` | Number of samples per internal calling batch; default `100`. |
+| `glimpse_phase_cpu_override` | Optional CPU override for GLIMPSE2 chunk phasing. If unset, defaults to `4` threads. |
+| `glimpse_docker` | Docker image used for GLIMPSE2 phasing, ligation, and header update tasks. |
 
-| Input                            | Description                                                                                               |
-|----------------------------------|-----------------------------------------------------------------------------------------------------------|
-| `contigs`                        | Contigs/chromosomes to process                                                                            |
-| `reference_panel_prefix`         | Prefix containing `sites.<contig>.vcf.gz`, `sites_table.<contig>.gz`, and `reference_chunks.<contig>.txt` |
-| `cram_manifest`                  | TSV file containing paths for crams and cram indices as well as sample ids                                |
-| `fasta` / `fasta_index`          | Reference FASTA and index                                                                                 |
-| `output_basename`                | Basename for intermediate and emitted files                                                               |
-| `impute_reference_only_variants` | Pass-through option for GLIMPSE2 phase                                                                    |
-| `call_indels`                    | Whether to include indels during calling/imputation                                                       |
-| `calling_batch_size`             | Internal batch size for CRAM calling fan-out within this subworkflow                                      |
-| `gatk_docker` / `glimpse_docker` | Container images for GATK and GLIMPSE2 tools                                                              |
+### Batch internal processing
 
-### Batch Internal Processing
-
-| Step                                      | Purpose                                                        |
+| Step | Purpose |
 |-------------------------------------------|----------------------------------------------------------------|
-| `SplitCramManifestIntoBatchesOfStrings`   | Splits cram manifest into internal calling batches             |
-| `BcftoolsMpileup`                         | Computes pileups at panel sites per internal batch             |
-| `BcftoolsCall`                            | Calls candidate variants from mpileup output                   |
-| `BcftoolsNorm`                            | Normalizes and indexes called variants                         |
-| `BcftoolsMerge` (conditional)             | Merges per-internal-batch VCFs if multiple were produced       |
-| `ComputeShardsAndMemoryPerShard`          | Reads reference chunks and computes per-shard memory estimates |
-| `GlimpsePhase`                            | Runs `GLIMPSE2_phase` for each reference shard                 |
-| `GlimpseLigate`                           | Ligates shard outputs to one contig-level imputed VCF          |
-| `MergeBatchCoverageMetrics` (conditional) | Combines optional shard/contig coverage metric files           |
+| `SplitCramManifestIntoBatchesOfStrings` | Splits the CRAM manifest into internal calling batches |
+| `BcftoolsMpileup` | Computes pileups at panel sites per internal batch |
+| `BcftoolsCall` | Calls candidate variants from mpileup output |
+| `BcftoolsNorm` | Normalizes and indexes called variants |
+| `BcftoolsMerge` (conditional) | Merges per-internal-batch VCFs if multiple were produced |
+| `ComputeShardsAndMemoryPerShard` | Reads reference chunks and computes per-shard memory estimates |
+| `GlimpsePhase` | Runs `GLIMPSE2_phase` for each reference shard |
+| `GlimpseLigate` | Ligates shard outputs to one contig-level imputed BCF |
+| `UpdateHeader` | Applies the reference dictionary and optional pipeline header line to each ligated contig BCF, emitting the updated BCF, its index, and the updated header text |
 
-### Batch Outputs
+### Batch outputs
 
-| Output                               | Description                                           |
-|--------------------------------------|-------------------------------------------------------|
-| `imputed_contig_ligated_vcfs`        | Per-contig ligated imputed VCFs for this sample batch |
-| `imputed_contig_ligated_vcf_indices` | Index files for each contig ligated VCF               |
-| `coverage_metrics`                   | Optional batch-level combined coverage metrics table  |
+| Output | Description |
+|--------------------------------------|----------------------------------------------------------------|
+| `imputed_contig_ligated_bcfs` | Per-contig ligated imputed BCFs for this sample batch, with updated headers applied |
+| `imputed_contig_ligated_bcf_indices` | Indexes (`.csi`) for contig ligated BCF outputs |
+| `updated_headers` | Updated VCF header text files per contig, used when finalizing the merged VCFs |
+| `total_samples` | Total number of samples represented in the batch |
 
-### Glimpse2MergeBatches AF and INFO score recalculation
+## LowPassMultilevelHierarchicallyPasteVcfsStreaming summary
 
-As part of the batch merge and re-annotation step in the top-level workflow, we recalculate AF and INFO scores across the full cohort after merging batch VCFs. This is necessary because the batch-level VCFs contain AF/INFO annotations that are only correct for the samples in that batch, so they must be recalculated for the entire input sample set. To learn more about how we do this, see the [AF and INFO score recalculations](https://github.com/broadinstitute/warp/blob/develop/website/docs/Pipelines/Glimpse2LowPassImputation_Pipeline/Glimpse2MergeBatches_Recalculations.md) on GitHub.
+The `MultilevelHierarchicallyMergeVcfs` workflow (defined in `LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl`) provides scalable multi-level merging for squared-off VCF/BCF inputs across sample batches. It performs region-first hierarchical batching, optional streaming/localization, and final region concatenation.
+
+### MultilevelHierarchicallyMergeVcfs internal processing
+
+| Step | Purpose |
+|----------------------------|----------------------------------------------------------------------|
+| `CreateBatches` (L0/L1/L2) | Split input files into hierarchical batch groups |
+| `MergeVcfs` (L0/L1/L2) | Merge each batch within each region with optional streaming timeouts |
+| `FinalRegionMerge` | Collapse remaining per-region intermediate files when needed |
+| `ConcatBcfs` | Concatenate finalized region outputs into one merged BCF |
+
+### MultilevelHierarchicallyMergeVcfs outputs
+
+| Output | Description |
+|------------------|-------------------------------------------------------|
+| `merged_bcf` | Final merged BCF across all input samples and regions |
+| `merged_bcf_idx` | Index for `merged_bcf` |
 
 ## Glimpse2LowPassImputationQuotaConsumed summary
 
-The `QuotaConsumed` workflow computes submitted sample count for service quota accounting.  
-Quota is derived from number of CRAM entries found in the provided CRAM manifest.
+The `QuotaConsumed` workflow computes submitted sample count for service quota accounting from `cram_manifest`.
 
 ## Glimpse2LowPassImputationQC summary
 
-The `InputQC` workflow validates CRAM-based inputs supplied by the `cram_manifest` for GLIMPSE2 low-pass imputation. Checks include:
+The `InputQC` workflow validates manifest-level and CRAM-level readiness before low-pass imputation.
 
-- required manifest columns are present: `sample_id`, `cram_path`, `cram_index_path`
-- counts of CRAMs, CRAIs, and sample IDs match
+### InputQC checks
+
+- required manifest columns are present: `cram_path`, `cram_index_path`
+- counts of CRAMs and CRAIs match
 - sample IDs are unique
 - CRAM paths are unique
 - CRAM file names end with `.cram` and indices end with `.crai`
 - input paths use `gs://` format and are accessible
-- CRAM file sizes do not exceed the configured maximum (default: 10 GB)
+- CRAM file sizes do not exceed the configured maximum (default: `10 GB`)
 - CRAM files are aligned to the expected reference
 - optional requester-pays validation via `billing_project_for_rp`
- 
+
 ## Important notes
- 
+
 - Runtime parameters are optimized for Broad's Google Cloud Platform implementation.
 
 ## Citing the Imputation Pipeline
 
-If you use the GLIMPSE2 Low Pass Imputation Pipeline in your research, please consider citing our preprint:
+If you use the GLIMPSE2 Low-Pass Imputation Pipeline in your research, please consider citing our preprint:
 
 Degatano, K., Awdeh, A., Cox III, R.S., Dingman, W., Grant, G., Khajouei, F., Kiernan, E., Konwar, K., Mathews, K.L., Palis, K., et al. Warp Analysis Research Pipelines: Cloud-optimized workflows for biological data processing and reproducible analysis. Bioinformatics 2025; btaf494. https://doi.org/10.1093/bioinformatics/btaf494
- 
+
 ## Contact us
 
 Help us make our tools better by [filing an issue in WARP](https://github.com/broadinstitute/warp/issues); we welcome pipeline-related suggestions or questions.
- 
+
 ## Licensing
- 
+
 Copyright Broad Institute, 2020 | BSD-3
- 
+
 The workflow script is released under the **WDL open source code license (BSD-3)** (full license text at https://github.com/broadinstitute/warp/blob/master/LICENSE). However, please note that the programs it calls may be subject to different licenses. Users are responsible for checking that they are authorized to run all programs before running this script.
- 
+
 - [GATK](https://github.com/broadinstitute/gatk/blob/master/LICENSE.TXT)
 - [Picard](https://github.com/broadinstitute/picard/blob/master/LICENSE.txt)
 - [GLIMPSE](https://github.com/odelaneau/GLIMPSE/blob/master/LICENSE)
 - [bcftools](https://github.com/samtools/bcftools/blob/develop/LICENSE)
 - [vcftools](http://vcftools.sourceforge.net/license.html)
- 
- 
-
-

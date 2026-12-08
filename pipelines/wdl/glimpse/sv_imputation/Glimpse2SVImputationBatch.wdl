@@ -1,31 +1,36 @@
 version 1.0
 
-import "./ConcatVcfs.wdl" as ConcatVcfs
+import "../../../../tasks/wdl/Glimpse2SVImputationTasks.wdl" as Glimpse2SVImputationTasks
 
 workflow Glimpse2SVImputationBatch {
     # if this changes, update the batch_pipeline_version value in Glimpse2SVImputation.wdl
-    String pipeline_version = "0.0.8"
-    String concat_vcfs_pipeline_version = "0.0.3"
+    String pipeline_version = "1.0.5"
 
     input {
-        File input_preprocessed_joint_vcf
-        File input_preprocessed_joint_vcf_idx
+        File input_preprocessed_joint_vcf_or_bcf
+        File input_preprocessed_joint_vcf_or_bcf_idx
 
         Array[String] chromosomes
         File genetic_maps_tsv
         File chunked_panel_json
+        File ref_dict
 
         String? extra_phase_args
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
 
-        String output_prefix
+        String output_basename
 
         # inputs for PopAndMarginalizeCollisions
         File pop_glimpse2_panel_resources_json
 
+        # optional additional header line to add to the output VCF
+        String? pipeline_header_line
+
         String glimpse2_docker
     }
+
+    Map[String, ChunkedPanelChromosome] chunked_panel = read_json(chunked_panel_json)
 
     Map[String, String] genetic_maps_dict = read_map(genetic_maps_tsv)
     Map[String, PopAndMarginalizePanelResourcesChromosome] pop_glimpse2_panel_resources = read_json(pop_glimpse2_panel_resources_json)
@@ -38,74 +43,83 @@ workflow Glimpse2SVImputationBatch {
     scatter (chromosome in chromosomes) {
         String genetic_map = genetic_maps_dict[chromosome]
 
-        Map[String, ChunkedPanelChromosome] chunked_panel = read_json(chunked_panel_json)
         Array[String] input_regions = chunked_panel[chromosome].input_regions
         Array[String] output_regions = chunked_panel[chromosome].output_regions
         Array[File] panel_split_chunk_bins = chunked_panel[chromosome].panel_split_chunk_bins
+        Array[Int] defined_phase_base_mem_values = select_first([chunked_panel[chromosome].phase_base_mem, []])
 
         File panel_bubble_split_sites_only_vcf = pop_glimpse2_panel_resources[chromosome].panel_bubble_split_sites_only_vcf
         File panel_bubble_split_sites_only_vcf_idx = pop_glimpse2_panel_resources[chromosome].panel_bubble_split_sites_only_vcf_idx
-        File panel_id_split_vcf_gz = pop_glimpse2_panel_resources[chromosome].panel_id_split_vcf_gz
-        File panel_id_split_vcf_gz_tbi = pop_glimpse2_panel_resources[chromosome].panel_id_split_vcf_gz_tbi
+        File panel_popped_sites_only_vcf_gz = pop_glimpse2_panel_resources[chromosome].panel_popped_sites_only_vcf_gz
+        File panel_popped_sites_only_vcf_gz_tbi = pop_glimpse2_panel_resources[chromosome].panel_popped_sites_only_vcf_gz_tbi
         Array[String] pop_regions = select_first([pop_glimpse2_panel_resources[chromosome].pop_regions, output_regions])
 
         scatter (k in range(length(output_regions))) {
+            Int phase_mem_gb = if (k < length(defined_phase_base_mem_values)) then defined_phase_base_mem_values[k] else 16
+
             call GLIMPSE2Phase as ChunkedGLIMPSE2Phase {
                 input:
-                    input_vcf = input_preprocessed_joint_vcf,
-                    input_vcf_idx = input_preprocessed_joint_vcf_idx,
+                    input_vcf_or_bcf = input_preprocessed_joint_vcf_or_bcf,
+                    input_vcf_or_bcf_idx = input_preprocessed_joint_vcf_or_bcf_idx,
                     panel_split_chunk_bin = panel_split_chunk_bins[k],
                     input_region = input_regions[k],
                     output_region = output_regions[k],
                     genetic_map = genetic_map,
-                    output_prefix = output_prefix + ".shard-" + k + ".glimpse2.phased",
+                    output_basename = output_basename + ".shard-" + k + ".glimpse2.phased",
                     extra_phase_args = extra_phase_args,
                     docker = glimpse2_docker,
+                    mem_gb = phase_mem_gb,
                     threads = defined_glimpse_phase_cpu_override
             }
         }
 
         call GLIMPSE2Ligate {
             input:
-                phased_vcfs = ChunkedGLIMPSE2Phase.phased_vcf,
-                phased_vcf_idxs = ChunkedGLIMPSE2Phase.phased_vcf_idx,
-                output_prefix = output_prefix + ".glimpse2.bubble",
+                phased_vcfs_or_bcfs = ChunkedGLIMPSE2Phase.phased_bcf,
+                phased_vcf_or_bcf_idxs = ChunkedGLIMPSE2Phase.phased_bcf_idx,
+                output_basename = output_basename + ".glimpse2.bubble",
                 docker = glimpse2_docker
+        }
+
+        # Update VCF header with reference dictionary
+        call UpdateHeader {
+            input:
+                to_be_reheadered_bcf = GLIMPSE2Ligate.ligated_bcf,
+                source_header_vcf_or_bcf = input_preprocessed_joint_vcf_or_bcf,
+                ref_dict = ref_dict,
+                output_basename = output_basename +  "." + chromosome + ".glimpse2.bubble.updated_header",
+                docker = glimpse2_docker,
+                pipeline_header_line = pipeline_header_line
         }
 
         scatter (k in range(length(pop_regions))) {
             call PopAndMarginalizeCollisions {
                 input:
-                    posteriors_vcf = GLIMPSE2Ligate.ligated_vcf,
-                    posteriors_vcf_idx = GLIMPSE2Ligate.ligated_vcf_idx,
+                    posteriors_vcf_or_bcf = UpdateHeader.output_bcf,
+                    posteriors_vcf_or_bcf_idx = UpdateHeader.output_bcf_index,
                     panel_bubble_split_sites_only_vcf = panel_bubble_split_sites_only_vcf,
                     panel_bubble_split_sites_only_vcf_idx = panel_bubble_split_sites_only_vcf_idx,
-                    panel_id_split_vcf_gz = panel_id_split_vcf_gz,
-                    panel_id_split_vcf_gz_tbi = panel_id_split_vcf_gz_tbi,
+                    panel_popped_sites_only_vcf_gz = panel_popped_sites_only_vcf_gz,
+                    panel_popped_sites_only_vcf_gz_tbi = panel_popped_sites_only_vcf_gz_tbi,
                     region = pop_regions[k],
-                    output_prefix = output_prefix + ".glimpse2.popped"
+                    output_basename = output_basename + ".shard-" + k + ".glimpse2.popped"
             }
         }
 
-        call ConcatVcfs.ConcatVcfs as ConcatPopAndMarginalizeCollisions {
+        call Glimpse2SVImputationTasks.ConcatBcfs as ConcatPopAndMarginalizeCollisions {
             input:
-                vcfs = PopAndMarginalizeCollisions.popped_vcf,
-                vcf_idxs = PopAndMarginalizeCollisions.popped_vcf_idx,
-                output_prefix = output_prefix + ".glimpse2.popped",
-                do_bcf = true,
-                do_sort = false,
-                extra_args = "--threads $(nproc) --naive",
-                regions = [],
-                do_sort_shard = false,
-                extra_args_shard = ""
+                bcfs = PopAndMarginalizeCollisions.popped_bcf,
+                bcf_idxs = PopAndMarginalizeCollisions.popped_bcf_idx,
+                output_basename = output_basename + "." + chromosome + ".glimpse2.popped",
+                extra_args = "--naive",
         }
     }
 
     output {
-        Array[File] glimpse2_bubble_posteriors_vcf = GLIMPSE2Ligate.ligated_vcf
-        Array[File] glimpse2_bubble_posteriors_vcf_idx =GLIMPSE2Ligate.ligated_vcf_idx
-        Array[File] glimpse2_popped_posteriors_vcf =ConcatPopAndMarginalizeCollisions.concatenated_vcf
-        Array[File] glimpse2_popped_posteriors_vcf_idx = ConcatPopAndMarginalizeCollisions.concatenated_vcf_idx
+        Array[File] glimpse2_bubble_posteriors_vcf = UpdateHeader.output_bcf
+        Array[File] glimpse2_bubble_posteriors_vcf_idx = UpdateHeader.output_bcf_index
+        Array[File] glimpse2_popped_posteriors_vcf = ConcatPopAndMarginalizeCollisions.concatenated_bcf
+        Array[File] glimpse2_popped_posteriors_vcf_idx = ConcatPopAndMarginalizeCollisions.concatenated_bcf_idx
     }
 }
 
@@ -124,27 +138,29 @@ struct ChunkedPanelChromosome {
     Array[String] input_regions
     Array[String] output_regions
     Array[String] panel_split_chunk_bins
+    Array[Int]? phase_base_mem
 }
 
 struct PopAndMarginalizePanelResourcesChromosome {
     String panel_bubble_split_sites_only_vcf
     String panel_bubble_split_sites_only_vcf_idx
-    String panel_id_split_vcf_gz
-    String panel_id_split_vcf_gz_tbi
+    String panel_popped_sites_only_vcf_gz
+    String panel_popped_sites_only_vcf_gz_tbi
     Array[String]? pop_regions              # non-overlapping, if not provided then GLIMPSE2 chunks will be used
 }
 
 # checkpoint implementation borrowed from https://github.com/broadinstitute/palantir-workflows/blob/main/GlimpseImputationPipeline/Glimpse2Imputation.wdl
 task GLIMPSE2Phase {
     input {
-        File input_vcf
-        File input_vcf_idx
+        File input_vcf_or_bcf
+        File input_vcf_or_bcf_idx
         File panel_split_chunk_bin
         String input_region
         String output_region
         File genetic_map
-        String output_prefix
+        String output_basename
         Int seed = 15052011
+        Int mem_gb = 16
         Int threads = 4
         String? extra_phase_args
 
@@ -154,15 +170,15 @@ task GLIMPSE2Phase {
     }
 
     parameter_meta {
-        input_vcf: {
+        input_vcf_or_bcf: {
             localization_optional: true
         }
-        input_vcf_idx: {
+        input_vcf_or_bcf_idx: {
             localization_optional: true
         }
     }
 
-    Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(panel_split_chunk_bin, "GiB") + size(genetic_map, "GiB") + 10)
+    Int disk_size_gb = 2*ceil(size(input_vcf_or_bcf, "GiB") + size(panel_split_chunk_bin, "GiB") + size(genetic_map, "GiB") + 30)
 
     command <<<
         set -euxo pipefail
@@ -170,10 +186,10 @@ task GLIMPSE2Phase {
         export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
 
         cmd="/bin/GLIMPSE2_phase \
-                --input-gl ~{input_vcf} \
+                --input-gl ~{input_vcf_or_bcf} \
                 -R ~{panel_split_chunk_bin} \
                 ~{extra_phase_args} \
-                --output ~{output_prefix}.raw.bcf \
+                --output ~{output_basename}.bcf \
                 --threads ~{threads} \
                 --seed ~{seed} \
                 --checkpoint-file-out checkpoint.bin"
@@ -193,26 +209,19 @@ task GLIMPSE2Phase {
             exit 1
         fi
 
-        # take input VCF header and add GLIMPSE INFO and FORMAT lines (GLIMPSE header only contains a single chromosome and breaks bcftools concat --naive)
-        bcftools view --no-version -h ~{input_vcf} | grep '^##' > input.header.txt
-        bcftools view --no-version -h ~{output_prefix}.raw.bcf | grep -E '^##INFO|^##FORMAT|^##NMAIN|^##FPLOIDY' > glimpse2.header.txt
-        bcftools view --no-version -h ~{input_vcf} | grep '^#CHROM' > input.columns.txt
-        cat input.header.txt glimpse2.header.txt input.columns.txt > header.txt
-        bcftools reheader -h header.txt ~{output_prefix}.raw.bcf -o ~{output_prefix}.bcf
-        bcftools index ~{output_prefix}.bcf
+        bcftools index -f ~{output_basename}.bcf
     >>>
 
     output {
-        File phased_vcf = "~{output_prefix}.bcf"
-        File phased_vcf_idx = "~{output_prefix}.bcf.csi"
+        File phased_bcf = "~{output_basename}.bcf"
+        File phased_bcf_idx = "~{output_basename}.bcf.csi"
     }
 
     #########################
     RuntimeAttr default_attr = object {
         cpu_cores:          threads,
-        mem_gb:             16,
+        mem_gb:             mem_gb,
         disk_gb:            disk_size_gb,
-        boot_disk_gb:       10,
         use_ssd:            true,
         preemptible_tries:  30,
         max_retries:        3,
@@ -223,7 +232,6 @@ task GLIMPSE2Phase {
         cpu:                    select_first([runtime_attr.cpu_cores,         default_attr.cpu_cores])
         memory:                 select_first([runtime_attr.mem_gb,            default_attr.mem_gb]) + " GiB"
         disks: "local-disk " +  select_first([runtime_attr.disk_gb,           default_attr.disk_gb]) + if select_first([runtime_attr.use_ssd, default_attr.use_ssd]) then " SSD" else " HDD"
-        bootDiskSizeGb:         select_first([runtime_attr.boot_disk_gb,      default_attr.boot_disk_gb])
         preemptible:            select_first([runtime_attr.preemptible_tries, default_attr.preemptible_tries])
         maxRetries:             select_first([runtime_attr.max_retries,       default_attr.max_retries])
         docker:                 select_first([runtime_attr.docker,            default_attr.docker])
@@ -234,39 +242,39 @@ task GLIMPSE2Phase {
 
 task GLIMPSE2Ligate {
     input {
-        Array[File] phased_vcfs
-        Array[File] phased_vcf_idxs
-        String output_prefix
+        Array[File] phased_vcfs_or_bcfs
+        Array[File] phased_vcf_or_bcf_idxs
+        String output_basename
+        Int cpu = 2
 
         String docker
 
         RuntimeAttr? runtime_attr_override
     }
 
-    Int disk_size_gb = 2 * ceil(size(phased_vcfs, "GB")) + 10
+    Int disk_size_gb = ceil(2.1*size(phased_vcfs_or_bcfs, "GB")) + 10
 
     command <<<
-        set -euox pipefail
+        set -euxo pipefail
 
-        /bin/GLIMPSE2_ligate --input ~{write_lines(phased_vcfs)} --output ~{output_prefix}.bcf --threads $(nproc)
+        /bin/GLIMPSE2_ligate --input ~{write_lines(phased_vcfs_or_bcfs)} --output ~{output_basename}.bcf --threads ~{cpu}
 
         # the index generated by ligate appears to be corrupt for both bcf and vcf.gz output (possibly due to https://github.com/samtools/htslib/issues/1740), so we regenerate with bcftools
-        bcftools index -f ~{output_prefix}.bcf
+        bcftools index -f ~{output_basename}.bcf
     >>>
 
     output {
-        File ligated_vcf = "~{output_prefix}.bcf"
-        File ligated_vcf_idx = "~{output_prefix}.bcf.csi"
+        File ligated_bcf = "~{output_basename}.bcf"
+        File ligated_bcf_idx = "~{output_basename}.bcf.csi"
     }
 
     #########################
     RuntimeAttr default_attr = object {
-        cpu_cores:          2,
-        mem_gb:             12,
+        cpu_cores:          cpu,
+        mem_gb:             18,
         disk_gb:            disk_size_gb,
-        boot_disk_gb:       10,
         use_ssd:            true,
-        preemptible_tries:  2,
+        preemptible_tries:  0,
         max_retries:        1,
         docker:             docker
     }
@@ -275,7 +283,6 @@ task GLIMPSE2Ligate {
         cpu:                    select_first([runtime_attr.cpu_cores,         default_attr.cpu_cores])
         memory:                 select_first([runtime_attr.mem_gb,            default_attr.mem_gb]) + " GiB"
         disks: "local-disk " +  select_first([runtime_attr.disk_gb,           default_attr.disk_gb]) + if select_first([runtime_attr.use_ssd, default_attr.use_ssd]) then " SSD" else " HDD"
-        bootDiskSizeGb:         select_first([runtime_attr.boot_disk_gb,      default_attr.boot_disk_gb])
         preemptible:            select_first([runtime_attr.preemptible_tries, default_attr.preemptible_tries])
         maxRetries:             select_first([runtime_attr.max_retries,       default_attr.max_retries])
         docker:                 select_first([runtime_attr.docker,            default_attr.docker])
@@ -283,61 +290,121 @@ task GLIMPSE2Ligate {
     }
 }
 
-
 task PopAndMarginalizeCollisions {
     input {
         # all VCFs should be split to biallelic
-        File posteriors_vcf
-        File posteriors_vcf_idx
-        File panel_bubble_split_sites_only_vcf          # for annotation of INFO fields
+        File posteriors_vcf_or_bcf
+        File posteriors_vcf_or_bcf_idx
+        File panel_bubble_split_sites_only_vcf          # source of bubble IDs
         File panel_bubble_split_sites_only_vcf_idx
-        File panel_id_split_vcf_gz           # panel popping script currently requires vcf.gz, so we also use that here
-        File panel_id_split_vcf_gz_tbi
+        File panel_popped_sites_only_vcf_gz             # source of constituent IDs and RAF; panel popping script currently requires vcf.gz, so we also use that here
+        File panel_popped_sites_only_vcf_gz_tbi
 
         String region
-        String output_prefix
+        String output_basename
 
         RuntimeAttr? runtime_attr_override
     }
 
-    Int disk_gb = 10 + 3 * ceil(size([posteriors_vcf, panel_bubble_split_sites_only_vcf, panel_id_split_vcf_gz], "GB"))
+    Int disk_gb = ceil(3*size(posteriors_vcf_or_bcf, "GB")) + ceil(size([panel_bubble_split_sites_only_vcf, panel_popped_sites_only_vcf_gz], "GB")) + 10
 
     command <<<
-        set -euox pipefail
+        set -euxo pipefail
 
         # this now only works for pop-glimpse2-joint-opt.rs;
         # the sort may also be extraneous, but we keep it in to guard against getting out of sync with the popped panel
         bcftools view -r ~{region} --regions-overlap 0 ~{panel_bubble_split_sites_only_vcf} -Oz -o panel.bubble.split.sites.shard.vcf.gz
-        bcftools view -r ~{region} --regions-overlap 0 ~{posteriors_vcf} | \
-            /usr/local/bin/pop-glimpse2 ~{panel_id_split_vcf_gz} panel.bubble.split.sites.shard.vcf.gz | \
-            bcftools sort --max-mem=2G -W -Ob -o ~{output_prefix}.bcf
+        bcftools view -r ~{region} --regions-overlap 0 ~{posteriors_vcf_or_bcf} | \
+            /usr/local/bin/pop-glimpse2 ~{panel_popped_sites_only_vcf_gz} panel.bubble.split.sites.shard.vcf.gz | \
+            bcftools sort --max-mem=2G -W -Ob -o ~{output_basename}.bcf
     >>>
 
     output {
-        File popped_vcf = "~{output_prefix}.bcf"
-        File popped_vcf_idx = "~{output_prefix}.bcf.csi"
+        File popped_bcf = "~{output_basename}.bcf"
+        File popped_bcf_idx = "~{output_basename}.bcf.csi"
     }
 
     #########################
     RuntimeAttr default_attr = object {
         cpu_cores:          2,
-        mem_gb:             12,
+        mem_gb:             10,
         disk_gb:            disk_gb,
-        boot_disk_gb:       10,
         use_ssd:            true,
         preemptible_tries:  2,
         max_retries:        1,
-        docker:             "us.gcr.io/broad-gotc-prod/sv-imputation-rust-tools:1.0.0-5dc0f19-1784328222"
+        docker:             "us.gcr.io/broad-gotc-prod/sv-imputation-rust-tools:1.1.0-243ccdd-1790181847"
     }
     RuntimeAttr runtime_attr = select_first([runtime_attr_override, default_attr])
     runtime {
         cpu:                    select_first([runtime_attr.cpu_cores,         default_attr.cpu_cores])
         memory:                 select_first([runtime_attr.mem_gb,            default_attr.mem_gb]) + " GiB"
         disks: "local-disk " +  select_first([runtime_attr.disk_gb,           default_attr.disk_gb]) + if select_first([runtime_attr.use_ssd, default_attr.use_ssd]) then " SSD" else " HDD"
-        bootDiskSizeGb:         select_first([runtime_attr.boot_disk_gb,      default_attr.boot_disk_gb])
         preemptible:            select_first([runtime_attr.preemptible_tries, default_attr.preemptible_tries])
         maxRetries:             select_first([runtime_attr.max_retries,       default_attr.max_retries])
         docker:                 select_first([runtime_attr.docker,            default_attr.docker])
         noAddress: true
+    }
+}
+
+task UpdateHeader {
+    input {
+        File source_header_vcf_or_bcf
+        File to_be_reheadered_bcf
+        File ref_dict
+        String output_basename
+        String? pipeline_header_line
+
+        Int mem_gb = 2
+        Int cpu = 1
+        Int disk_size_gb = ceil(2.1 * size(to_be_reheadered_bcf, "GiB")) + 10
+        Int max_retries = 1
+        String docker
+    }
+
+    parameter_meta {
+        source_header_vcf_or_bcf : {
+            localization_optional : true
+        }
+    }
+
+    command <<<
+        set -euxo pipefail
+
+        export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
+
+        # Set correct reference dictionary
+
+        # take input VCF header and add GLIMPSE INFO and FORMAT lines (GLIMPSE header only contains a single chromosome and breaks bcftools concat --naive)
+        bcftools view --no-version -h ~{source_header_vcf_or_bcf} | grep '^##' > input.header.txt
+        bcftools view --no-version -h ~{to_be_reheadered_bcf} | grep -E '^##INFO|^##FORMAT|^##NMAIN|^##FPLOIDY' > glimpse2.header.txt
+        bcftools view --no-version -h ~{to_be_reheadered_bcf} | grep '^#CHROM' > glimpse2.columns.txt
+        cat input.header.txt glimpse2.header.txt glimpse2.columns.txt > header.vcf
+
+        # Add pipeline_header_line if provided
+        if [ -n "~{default="" pipeline_header_line}" ]; then
+            TOTAL_LINES=$(wc -l < "header.vcf")
+            REMOVED_COMMENT_CHARACTER_HEADER_LINE=$(echo "~{pipeline_header_line}" | sed 's/^#*//')
+            sed -i "${TOTAL_LINES}i\##${REMOVED_COMMENT_CHARACTER_HEADER_LINE}" header.vcf
+        fi
+
+        java -jar /picard.jar UpdateVcfSequenceDictionary -I header.vcf --SD ~{ref_dict} -O updated_header.vcf
+
+        bcftools reheader -h updated_header.vcf ~{to_be_reheadered_bcf} -o ~{output_basename}.bcf
+        bcftools index ~{output_basename}.bcf
+    >>>
+
+    runtime {
+        docker: docker
+        disks: "local-disk " + disk_size_gb + " SSD"
+        memory: mem_gb + " GiB"
+        cpu: cpu
+        maxRetries: max_retries
+        preemptible: 3
+        noAddress: true
+    }
+
+    output {
+        File output_bcf = "~{output_basename}.bcf"
+        File output_bcf_index = "~{output_basename}.bcf.csi"
     }
 }

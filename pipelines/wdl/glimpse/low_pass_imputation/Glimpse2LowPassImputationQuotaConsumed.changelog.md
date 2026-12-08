@@ -1,3 +1,14 @@
+# 1.0.2
+2026-10-19 (Date of Last Commit)
+
+* Added `raf_censoring_threshold` input (default `0.0`) to match the main workflow
+* Made `info_filter_for_inclusion` a non-optional input with a default of `0.0` to match scientific wdl
+
+# 1.0.1
+2026-08-24 (Date of Last Commit)
+
+* Update task to output 0 if there are no matching crams in the manifest file
+
 # 1.0.0
 2026-06-30 (Date of Last Commit)
 
@@ -31,4 +42,4 @@
 # 0.0.1
 2026-04-02 (Date of Last Commit)
 
-* first draft of quota consumed wdl for low pass imputation.  checks the size of the cram array input or the number of crams in the manifest file
+* first draft of quota consumed wdl for low-pass imputation.  checks the size of the cram array input or the number of crams in the manifest file

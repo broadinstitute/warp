@@ -1,3 +1,32 @@
+# 2.0.0
+2026-12-02 (Date of Last Commit)
+
+### Breaking changes
+* Added required ref_dict input for header generation
+* Replaced the ligated VCF outputs with imputed_contig_ligated_bcfs and imputed_contig_ligated_bcf_indices, returning BCF files and CSI indexes instead of VCF files and their indexes
+
+### Additional changes
+* Moved UpdateHeader from the top-level workflow into this workflow
+* Added optional pipeline_header_line input for header generation
+* Remove unused input `gatk_docker`
+
+# 1.1.1
+2026-09-23 (Date of Last Commit)
+
+* Remove -i flag from bcftools call task
+
+# 1.1.0
+2026-08-26 (Date of Last Commit)
+
+* Remove sample_id from tasks
+* Use sample_id found in CRAM as the identifier in `BcftoolsMpileup` task
+* Remove unused `SplitIntoBatches` task
+
+# 1.0.4
+2026-08-12 (Date of Last Commit)
+
+* Add hyphen to "low pass" -> "low-pass" in workflow header comment
+
 # 1.0.3
 2026-08-01 (Date of Last Commit)
 
@@ -74,4 +103,4 @@
 # 0.0.1
 2026-04-30 (Date of Last Commit)
 
-* initial implementation of low pass imputation batch wdl. this wdl will run the low pass imputation workflow on a batch of samples.
+* initial implementation of low-pass imputation batch wdl. this wdl will run the low-pass imputation workflow on a batch of samples.

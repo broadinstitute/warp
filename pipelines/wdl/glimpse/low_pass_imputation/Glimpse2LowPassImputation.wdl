@@ -2,20 +2,25 @@ version 1.0
 
 import "./Glimpse2LowPassImputationBatch.wdl" as Glimpse2LowPassImputationBatch
 import "../../../../tasks/wdl/Glimpse2LowPassImputationTasks.wdl" as Glimpse2LowPassImputationTasks
+import "./LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl" as MultilevelMerge
 
 workflow Glimpse2LowPassImputation {
-    String pipeline_version = "1.0.4"
-    String batch_pipeline_version = "1.0.3"
-    String quota_consumed_version = "1.0.0"
-    String input_qc_version = "1.0.5"
+    String pipeline_version = "2.1.3"
+    String batch_pipeline_version = "2.0.0"
+    String multilevel_merge_pipeline_version = "1.0.1"
+    String quota_consumed_version = "1.0.2"
+    String input_qc_version = "1.1.2"
 
     input {
-        # if multiple data types are provided, the workflow will prioritize cram/cram_indicies/sample_ids first, then cram manifest
+        # if multiple data types are provided, the workflow will prioritize cram/cram_indices first, then cram manifest
         Array[File]? crams
         Array[File]? cram_indices
-        Array[String]? sample_ids
         File? cram_manifest
         String output_basename
+
+        # remove RAF when RAF <= raf_censoring_threshold
+        Float raf_censoring_threshold = 0.0
+
         # Optional filter: variants with INFO score below this threshold will be excluded from the final output VCF
         Float info_filter_for_inclusion = 0.0
 
@@ -38,8 +43,16 @@ workflow Glimpse2LowPassImputation {
         # batch size used by this gateway workflow to split very large sample lists
         Int sample_batch_size = 500
 
+        # size of postprocessing shards
+        Int postprocessing_shard_size_bp = 25000000
+
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
+
+        # Multilevel Paste Configuration
+        Array[Int] merge_batch_sizes = [100]        # adjust or add levels if needed
+        Array[Boolean] merge_do_localization = [true]
+        Array[Int] merge_timeouts_min = [0]
 
         String gatk_docker = "us.gcr.io/broad-gatk/gatk:4.6.0.0"
         String glimpse_docker = "us.gcr.io/broad-gotc-prod/imputation-glimpse2:1.3.0-8671138-1785933808"
@@ -50,12 +63,11 @@ workflow Glimpse2LowPassImputation {
         call Glimpse2LowPassImputationTasks.ConvertInputArraysToManifest {
             input:
                 cram_paths = select_first([crams]),
-                cram_index_paths = select_first([cram_indices]),
-                sample_ids = select_first([sample_ids])
+                cram_index_paths = select_first([cram_indices])
         }
     }
 
-    # if neither crams (and cram_indices and sample_ids) nor cram_manifest is provided the workflow will fail at runtime
+    # if neither crams (and cram_indices) nor cram_manifest is provided the workflow will fail at runtime
     File cram_manifest_to_use = select_first([ConvertInputArraysToManifest.output_manifest, cram_manifest])
 
     call Glimpse2LowPassImputationTasks.SplitCramManifestIntoBatches as SplitIntoSampleBatches {
@@ -63,6 +75,8 @@ workflow Glimpse2LowPassImputation {
             batch_size = sample_batch_size,
             cram_manifest = cram_manifest_to_use
     }
+    
+    Boolean multiple_batches = length(SplitIntoSampleBatches.cram_manifest_batches) > 1
 
     scatter(batch_idx in range(length(SplitIntoSampleBatches.cram_manifest_batches))) {
         call Glimpse2LowPassImputationBatch.Glimpse2LowPassImputationBatch as RunBatch {
@@ -73,144 +87,118 @@ workflow Glimpse2LowPassImputation {
                 fasta = fasta,
                 fasta_index = fasta_index,
                 output_basename = output_basename + ".batch_" + batch_idx,
+                ref_dict = ref_dict,
+                pipeline_header_line = pipeline_header_line,
                 impute_reference_only_variants = impute_reference_only_variants,
                 call_indels = call_indels,
                 calling_batch_size = calling_batch_size,
                 glimpse_phase_cpu_override = glimpse_phase_cpu_override,
-                gatk_docker = gatk_docker,
                 glimpse_docker = glimpse_docker
         }
     }
 
     # Transpose from [batch x contig] to [contig x batch], then paste sample columns together per contig.
-    # Use the raw ligated VCFs (all sites) — every batch is imputed to the same reference panel sites,
+    # Use the raw ligated BCFs (all sites) — every batch is imputed to the same reference panel sites,
     # so site lists are identical across batches and the paste md5sum check will pass.
     scatter(contig_idx in range(length(contigs))) {
-        Array[File] batch_vcfs_for_contig = transpose(RunBatch.imputed_contig_ligated_vcfs)[contig_idx]
-        Array[File] batch_vcf_indices_for_contig = transpose(RunBatch.imputed_contig_ligated_vcf_indices)[contig_idx]
+        Array[File] batch_bcfs_for_contig = transpose(RunBatch.imputed_contig_ligated_bcfs)[contig_idx]
+        Array[File] batch_bcf_indices_for_contig = transpose(RunBatch.imputed_contig_ligated_bcf_indices)[contig_idx]
+        Array[File] batch_text_headers_for_contig = transpose(RunBatch.updated_headers)[contig_idx]
 
-        # For multiple batches: paste sample columns together, recompute AF/INFO as weighted averages.
-        # For a single batch: skip both steps since the batch VCF already has correct annotations.
-        if (length(SplitIntoSampleBatches.cram_manifest_batches) > 1) {
-            # Extract AF and INFO annotations from each batch before merging so they can be recalculated
-            scatter(batch_annot_idx in range(length(batch_vcfs_for_contig))) {
-                call Glimpse2LowPassImputationTasks.ExtractAnnotations {
+        # For multiple batches: extract annotations, paste sample columns together, then recompute AF/INFO as weighted averages and apply filters.
+        if (multiple_batches) {
+            call Glimpse2LowPassImputationTasks.CreateContigRegions {
+                input:
+                    fasta_index = fasta_index,
+                    contig = contigs[contig_idx],
+                    shard_size_bp = postprocessing_shard_size_bp
+            }
+
+            scatter(region in CreateContigRegions.regions) {
+                # Format region for safe filenames
+                String region_id = sub(region, ":", "_")
+                
+                # Extract AF and INFO annotations from each batch before merging so they can be recalculated
+                scatter(batch_annot_idx in range(length(batch_bcfs_for_contig))) {
+                    call Glimpse2LowPassImputationTasks.ExtractAnnotations {
+                        input:
+                            imputed_vcf_or_bcf = batch_bcfs_for_contig[batch_annot_idx],
+                            imputed_vcf_or_bcf_index = batch_bcf_indices_for_contig[batch_annot_idx],
+                            batch_index = batch_annot_idx,
+                            region = region,
+                            docker_extract_annotations = docker_merge
+                    }
+                }
+
+                call MultilevelMerge.MultilevelHierarchicallyMergeVcfs as MergeRegion {
                     input:
-                        imputed_vcf = batch_vcfs_for_contig[batch_annot_idx],
-                        imputed_vcf_index = batch_vcf_indices_for_contig[batch_annot_idx],
-                        batch_index = batch_annot_idx,
-                        docker_extract_annotations = gatk_docker
+                        vcfs_or_bcfs_array = batch_bcfs_for_contig,
+                        vcf_or_bcf_idxs_array = batch_bcf_indices_for_contig,
+                        regions = [region],
+                        batch_sizes = merge_batch_sizes,
+                        do_localization = merge_do_localization,
+                        timeouts_min = merge_timeouts_min,
+                        extra_merge_args = "--info RAF --format GT,DS,GP",
+                        output_basename = output_basename + "." + contigs[contig_idx] + "." + region_id + ".imputed.merged"
+                }
+
+                call Glimpse2LowPassImputationTasks.RecomputeAndAnnotate as RecomputeAfInfoAndFilterInfoAndCensorRaf {
+                    input:
+                        merged_vcf_or_bcf = MergeRegion.merged_bcf,
+                        merged_vcf_or_bcf_index = MergeRegion.merged_bcf_idx,
+                        annotations = ExtractAnnotations.annotations,
+                        num_samples = RunBatch.total_samples,
+                        info_filter_threshold = info_filter_for_inclusion,
+                        raf_censoring_threshold = raf_censoring_threshold,
+                        region = region,
+                        output_basename = output_basename + "." + contigs[contig_idx] + "." + region_id + ".imputed.merged.reannotated",
+                        docker_merge = docker_merge
                 }
             }
 
-            call Glimpse2LowPassImputationTasks.MergeSampleChunksVcfsWithPaste as MergeContigVcfs {
+            call Glimpse2LowPassImputationTasks.ConcatAndFinalizeVcfs as ConcatAndFinalizeMultiBatch {
                 input:
-                    input_vcfs = batch_vcfs_for_contig,
-                    output_vcf_basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged"
-            }
-
-            call Glimpse2LowPassImputationTasks.RecomputeAndAnnotate {
-                input:
-                    merged_vcf = MergeContigVcfs.output_vcf,
-                    annotations = ExtractAnnotations.annotations,
-                    num_samples = RunBatch.total_samples,
-                    output_basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged.reannotated",
-                    docker_merge = docker_merge
+                    vcfs = RecomputeAfInfoAndFilterInfoAndCensorRaf.merged_imputed_vcf,
+                    output_basename = output_basename + "." + contigs[contig_idx] + ".imputed",
+                    extra_args = "--naive",
+                    updated_header = batch_text_headers_for_contig[0]
             }
         }
 
-        File annotated_contig_vcf = select_first([RecomputeAndAnnotate.merged_imputed_vcf, batch_vcfs_for_contig[0]])
-
-        if (info_filter_for_inclusion > 0.0) {
-            call Glimpse2LowPassImputationTasks.FilterVcfByInfo as FilterContigVcfByInfo {
+        # For a single batch: apply info filters and RAF censoring via bcftools pipe.
+        if (!multiple_batches) {
+            call Glimpse2LowPassImputationTasks.FilterInfoAndCensorRafAndFinalizeVcf {
                 input:
-                    vcf = annotated_contig_vcf,
-                    info_threshold = info_filter_for_inclusion,
-                    basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged.info_filtered"
+                    bcf = batch_bcfs_for_contig[0],
+                    info_filter_threshold = info_filter_for_inclusion,
+                    raf_censoring_threshold = raf_censoring_threshold,
+                    output_basename = output_basename + "." + contigs[contig_idx] + ".imputed",
+                    updated_header = batch_text_headers_for_contig[0]
             }
         }
 
-        File filtered_contig_vcf = select_first([FilterContigVcfByInfo.output_vcf, annotated_contig_vcf])
-
-        # Now that the full cohort is merged and annotations are correct, split into variant-only and hom-ref-only
-        call Glimpse2LowPassImputationTasks.SelectVariantRecordsOnly as SelectContigVariants {
-            input:
-                vcf = filtered_contig_vcf,
-                basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged.only_variants"
-        }
-
-        # Update VCF header with reference dictionary and pipeline header line (if provided)
-        call Glimpse2LowPassImputationTasks.UpdateHeader as UpdateHeaderVariants {
-            input:
-                vcf = SelectContigVariants.output_vcf,
-                ref_dict = ref_dict,
-                pipeline_header_line = pipeline_header_line,
-                output_basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged.only_variants.updated_header",
-                docker = glimpse_docker
-        }
-
-        call Glimpse2LowPassImputationTasks.CreateHomRefSitesOnlyVcf as CreateContigHomRefVcf {
-            input:
-                vcf = filtered_contig_vcf,
-                basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged.only_hom_ref.sites_only"
-        }
-
-        # Update VCF header with reference dictionary and pipeline header line (if provided)
-        call Glimpse2LowPassImputationTasks.UpdateHeader as UpdateHeaderHomRefOnly {
-            input:
-                vcf = CreateContigHomRefVcf.output_vcf,
-                ref_dict = ref_dict,
-                pipeline_header_line = pipeline_header_line,
-                output_basename = output_basename + "." + contigs[contig_idx] + ".imputed.merged.merged.only_hom_ref.sites_only.updated_header",
-                docker = glimpse_docker
-        }
+        File finalized_contig_vcf = select_first([ConcatAndFinalizeMultiBatch.concatenated_vcf, FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf])
+        File finalized_contig_vcf_idx = select_first([ConcatAndFinalizeMultiBatch.concatenated_vcf_idx, FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf_idx])
+        File finalized_contig_vcf_md5sum = select_first([ConcatAndFinalizeMultiBatch.concatenated_vcf_md5sum, FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf_md5sum])
     }
 
-    Array[File] contig_variant_vcfs = UpdateHeaderVariants.output_vcf
-    Array[File] contig_hom_ref_vcfs = UpdateHeaderHomRefOnly.output_vcf
-
-    call Glimpse2LowPassImputationTasks.GatherVcfsNoIndex {
+    call Glimpse2LowPassImputationTasks.GatherVcfsNoIndex as GatherContigVcfsForQcMetrics {
         input:
-            input_vcfs = contig_variant_vcfs,
-            output_vcf_basename = output_basename + ".imputed",
+            input_vcfs = finalized_contig_vcf,
+            output_vcf_basename = output_basename + ".allchr.imputed",
             gatk_docker = gatk_docker
-    }
-
-    call Glimpse2LowPassImputationTasks.CreateVcfIndexAndMd5 {
-        input:
-            vcf_input = GatherVcfsNoIndex.output_vcf,
-            gatk_docker = gatk_docker,
-            preemptible = 0
-    }
-
-    call Glimpse2LowPassImputationTasks.GatherVcfsNoIndex as GatherVcfsNoIndexHomRefOnly {
-        input:
-            input_vcfs = contig_hom_ref_vcfs,
-            output_vcf_basename = output_basename + ".imputed.hom_ref_sites_only",
-            gatk_docker = gatk_docker
-    }
-
-    call Glimpse2LowPassImputationTasks.CreateVcfIndexAndMd5 as CreateVcfIndexAndMd5HomRefOnly {
-        input:
-            vcf_input = GatherVcfsNoIndexHomRefOnly.output_vcf,
-            gatk_docker = gatk_docker,
-            preemptible = 0
     }
 
     call Glimpse2LowPassImputationTasks.CollectQCMetrics {
         input:
-            imputed_vcf = GatherVcfsNoIndex.output_vcf,
+            imputed_vcf = GatherContigVcfsForQcMetrics.output_vcf,
             output_basename = output_basename
     }
 
     output {
-        File imputed_vcf = CreateVcfIndexAndMd5.output_vcf
-        File imputed_vcf_index = CreateVcfIndexAndMd5.output_vcf_index
-        File imputed_vcf_md5sum = CreateVcfIndexAndMd5.output_vcf_md5sum
-
-        File imputed_hom_ref_sites_only_vcf = CreateVcfIndexAndMd5HomRefOnly.output_vcf
-        File imputed_hom_ref_sites_only_vcf_index = CreateVcfIndexAndMd5HomRefOnly.output_vcf_index
-        File imputed_hom_ref_sites_only_vcf_md5 = CreateVcfIndexAndMd5HomRefOnly.output_vcf_md5sum
+        Array[File] imputed_vcfs = finalized_contig_vcf
+        Array[File] imputed_vcf_indexes = finalized_contig_vcf_idx
+        Array[File] imputed_vcf_md5sums = finalized_contig_vcf_md5sum
 
         File qc_metrics = CollectQCMetrics.qc_metrics
     }

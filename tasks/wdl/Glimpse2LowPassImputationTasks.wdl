@@ -1,75 +1,31 @@
 version 1.0
 
-task MergeSampleChunksVcfsWithPaste {
+task ExtractAnnotations {
     input {
-        Array[File] input_vcfs
-        String output_vcf_basename
+        File imputed_vcf_or_bcf
+        File imputed_vcf_or_bcf_index
+        Int batch_index
+        String? region
 
-        Int disk_size_gb = ceil(2.2 * size(input_vcfs, "GiB") + 50)
-        Int mem_gb = 8
-        Int cpu = 4
-        Int preemptible = 0
+        String docker_extract_annotations
+        Int disk_size_gb = ceil(2 * size(imputed_vcf_or_bcf, "GiB") + 50)
+        Int mem_gb = 2
+        Int cpu = 1
+        Int preemptible = 3
     }
 
     command <<<
-        set -euo pipefail
+        set -euxo pipefail
 
-        vcfs=(~{sep=" " input_vcfs})
+        # Ensure index is localized so bcftools can use it if needed
+        ls ~{imputed_vcf_or_bcf_index} > /dev/null
 
-        mkfifo fifo_0
-        mkfifo fifo_to_paste_0
-
-        i=1
-
-        fifos_to_paste=()
-        md5sums=()
-        bcftools view -h --no-version ${vcfs[0]} | awk '!/^#CHROM/' > header.vcf
-        n_lines=$(wc -l header.vcf | cut -d' ' -f1)
-
-        bgzip -d ${vcfs[0]} -o fifo_0 &
-
-        tail +$((n_lines)) fifo_0 | tee fifo_to_paste_0 | cut -f1-5,9 | md5sum > md5sum_0 &
-
-        for vcf in "${vcfs[@]:1}"; do
-        fifo_name="fifo_$i"
-        mkfifo "$fifo_name"
-
-        fifo_name_to_md5="fifo_to_md5_$i"
-        mkfifo "$fifo_name_to_md5"
-
-        fifo_name_to_paste="fifo_to_paste_$i"
-        mkfifo "$fifo_name_to_paste"
-        fifos_to_paste+=("$fifo_name_to_paste")
-
-        file_name_md5sum="md5sum_$i"
-        md5sums+=("$file_name_md5sum")
-        n_lines=$(bcftools view -h --no-version $vcf | awk '!/^#CHROM/' | wc -l | cut -d' ' -f1)
-
-        bgzip -d ${vcf} -o "$fifo_name" &
-        tail +$((n_lines)) "$fifo_name" | tee "$fifo_name_to_md5" | cut -f 10- > "$fifo_name_to_paste" &
-        cut -f1-5,9 "$fifo_name_to_md5" | md5sum > "$file_name_md5sum" &
-
-        ((i++))
-        done
-
-        mkfifo fifo_to_cat
-
-        paste fifo_to_paste_0 "${fifos_to_paste[@]}" | tee fifo_to_cat | awk 'NR % 5000000 == 0' | cut -f 1-5 &
-
-        cat header.vcf fifo_to_cat | bgzip -o ~{output_vcf_basename}.vcf.gz
-
-        for md5sum_file in "${md5sums[@]}"; do
-        diff <(cat md5sum_0) <(cat $md5sum_file) >> /dev/null || (echo "Fields 1-5,9 do not match for $md5sum_file" && exit 1)
-        done
-
-        for fifo in fifo_*; do
-        rm $fifo
-        done
-
+        printf 'CHROM\tPOS\tREF\tALT\tAF\tINFO\n' | bgzip -c > annotations_batch_~{batch_index}.tsv.gz
+        bcftools query ~{if defined(region) then "--regions-overlap 0 -r " + region else ""} -f '%CHROM\t%POS\t%REF\t%ALT\t%INFO/AF\t%INFO/INFO\n' ~{imputed_vcf_or_bcf} | bgzip -c >> annotations_batch_~{batch_index}.tsv.gz
     >>>
 
     runtime {
-        docker: "us.gcr.io/broad-dsde-methods/bcftools_bgzip:beagle_imputation_v1.0.0"
+        docker: docker_extract_annotations
         disks: "local-disk " + disk_size_gb + " HDD"
         memory: mem_gb + " GiB"
         cpu: cpu
@@ -79,59 +35,34 @@ task MergeSampleChunksVcfsWithPaste {
     }
 
     output {
-        File output_vcf = "~{output_vcf_basename}.vcf.gz"
-    }
-}
-
-task ExtractAnnotations {
-    input {
-        File imputed_vcf
-        File imputed_vcf_index
-        Int batch_index
-
-        String docker_extract_annotations
-        Int disk_size_gb = ceil(2 * size(imputed_vcf, "GiB") + 50)
-        Int mem_gb = 2
-        Int cpu = 1
-        Int preemptible = 1
-    }
-
-    command <<<
-        gatk VariantsToTable -V ~{imputed_vcf} -O annotations_batch_~{batch_index}.tsv -F CHROM -F POS -F REF -F ALT -F AF -F INFO
-        bgzip annotations_batch_~{batch_index}.tsv
-    >>>
-
-    runtime {
-        docker: docker_extract_annotations
-        disks: "local-disk " + disk_size_gb + " HDD"
-        memory: mem_gb + " GiB"
-        cpu: cpu
-        preemptible: preemptible
-    }
-
-    output {
         File annotations = "annotations_batch_~{batch_index}.tsv.gz"
     }
 }
 
 task RecomputeAndAnnotate {
     input {
-        File merged_vcf
+        File merged_vcf_or_bcf
+        File merged_vcf_or_bcf_index
         Array[File] annotations
 
         Array[Int] num_samples
 
         String output_basename
+        Float info_filter_threshold
+        Float raf_censoring_threshold
+        String? region
 
         String docker_merge
-        Int disk_size_gb = ceil(2.2 * size(merged_vcf, "GiB") + size(annotations, "GiB") + 50)
+        Int disk_size_gb = ceil(2.2 * size(merged_vcf_or_bcf, "GiB") + size(annotations, "GiB") + 50)
         Int mem_gb = 6
         Int cpu = 1
-        Int preemptible = 0
+        Int preemptible = 3
         Int chunk_size = 100000
     }
 
     command <<<
+        set -euxo pipefail
+
         cat <<EOF > script.py
 import pandas as pd
 import numpy as np
@@ -171,24 +102,36 @@ with open('aggregated_annotations.tsv', 'w') as out:
         polymorphic = (agg_af != 0) & (agg_af != 1)
         agg_info = np.where(polymorphic, 1 - np.divide(numerator, denominator, where=polymorphic, out=np.zeros_like(denominator)), 1.0)
 
-        def round_to_n_sig_figs(x, n):
+        def round_to_n_sig_figs_and_clip(x, n):
             if x == 0:
                 return 0.0
-            return round(float(x), n - 1 - int(np.floor(np.log10(abs(x)))))
+            return np.clip(round(float(x), n - 1 - int(np.floor(np.log10(abs(x))))), 0.0, 1.0)
 
         result = ref_loci.copy()
-        # Cap INFO and AF values at 3 sig-figs to avoid blowing up the output file size w/ overprecision
-        result['AF'] = np.vectorize(round_to_n_sig_figs)(agg_af, 3)
-        result['INFO'] = np.vectorize(round_to_n_sig_figs)(agg_info, 3)
+        # Cap AF and INFO values at 3 sig-figs and clip to [0, 1] (note floating-point math can yield negative epsilons for agg_info above)
+        result['AF'] = np.vectorize(round_to_n_sig_figs_and_clip)(agg_af, 3)
+        result['INFO'] = np.vectorize(round_to_n_sig_figs_and_clip)(agg_info, 3)
         result.to_csv(out, sep='\t', header=False, index=False)
-
 EOF
         python3 script.py
 
         bgzip aggregated_annotations.tsv
         tabix -s1 -b2 -e2 aggregated_annotations.tsv.gz
 
-        bcftools annotate -a aggregated_annotations.tsv.gz -c CHROM,POS,REF,ALT,AF,INFO -O z -o ~{output_basename}.vcf.gz ~{merged_vcf}
+        PIPE="bcftools annotate -a aggregated_annotations.tsv.gz -c CHROM,POS,REF,ALT,AF,INFO ~{if defined(region) then "--regions-overlap 0 -r " + region else ""} ~{merged_vcf_or_bcf} -Ou"
+
+        if awk -v t="~{info_filter_threshold}" 'BEGIN { exit !(t > 0.0) }'; then
+            PIPE="$PIPE | bcftools filter -i \"INFO/INFO >= ~{info_filter_threshold}\" -Ou"
+        fi
+
+        if awk -v t="~{raf_censoring_threshold}" 'BEGIN { exit !(t > 0.0) }'; then
+            PIPE="$PIPE | bcftools annotate -x INFO/RAF -i 'INFO/RAF<=~{raf_censoring_threshold}' --keep-sites -Ou"
+        fi
+
+        eval "$PIPE | bcftools view -Oz --write-index -o \"~{output_basename}.vcf.gz##idx##~{output_basename}.vcf.gz.tbi\""
+        
+        echo "Calculating MD5..."
+        md5sum ~{output_basename}.vcf.gz | awk '{ print $1 }' > ~{output_basename}.md5sum
     >>>
 
     runtime {
@@ -197,162 +140,184 @@ EOF
         memory: mem_gb + " GiB"
         cpu: cpu
         preemptible: preemptible
+        maxRetries: 1
+        noAddress: true
     }
 
     output {
         File merged_imputed_vcf = "~{output_basename}.vcf.gz"
+        File merged_imputed_vcf_idx = "~{output_basename}.vcf.gz.tbi"
+        File merged_imputed_vcf_md5sum = "~{output_basename}.md5sum"
         File aggregated_annotations = "aggregated_annotations.tsv.gz"
     }
 }
 
-task MergeQCMetrics {
+task FilterInfoAndCensorRafAndFinalizeVcf {
     input {
-        Array[File] qc_metrics
-        String docker = "us.gcr.io/broad-dsde-methods/python-data-slim:1.1"
+        File bcf
         String output_basename
+        Float info_filter_threshold
+        Float raf_censoring_threshold
+        File updated_header
 
-        Int disk_size_gb = ceil(2.2 * size(qc_metrics, "GiB") + 50)
-        Int mem_gb = 4
-        Int cpu = 2
-        Int preemptible = 1
+        Int disk_gb = ceil(3.1 * size(bcf, "GiB")) + 10
+        Int preemptible = 3
     }
 
     command <<<
-        set -xeuo pipefail
+        set -euxo pipefail
 
+        PIPE="bcftools view ~{bcf} -Ou"
+
+        if awk -v t="~{info_filter_threshold}" 'BEGIN { exit !(t > 0.0) }'; then
+            echo "Applying INFO >= ~{info_filter_threshold} filter..."
+            PIPE="$PIPE | bcftools filter -i \"INFO/INFO >= ~{info_filter_threshold}\" -Ou"
+        fi
+
+        if awk -v t="~{raf_censoring_threshold}" 'BEGIN { exit !(t > 0.0) }'; then
+            echo "Censoring RAF <= ~{raf_censoring_threshold}..."
+            PIPE="$PIPE | bcftools annotate -x INFO/RAF -i 'INFO/RAF<=~{raf_censoring_threshold}' --keep-sites -Ou"
+        fi
+
+        eval "$PIPE | bcftools view -Oz -o temp.vcf.gz"
+
+        # Extract current header
+        bcftools view -h temp.vcf.gz > current_header.vcf
+        
+        # Extract Picard-sorted ##contig lines from donor header
+        grep '^##contig=' ~{updated_header} > sorted_contigs.txt
+        
+        # Strip unsorted ##contig lines from current header
+        grep -v '^##contig=' current_header.vcf > stripped_header.vcf
+        
+        # Splice sorted contigs into current header before the #CHROM line
+        awk '/^#CHROM/ {system("cat sorted_contigs.txt")} {print}' stripped_header.vcf > final_header.vcf
+
+        bcftools reheader -h final_header.vcf -o ~{output_basename}.vcf.gz temp.vcf.gz
+        bcftools index -t ~{output_basename}.vcf.gz
+
+        echo "Calculating MD5..."
+        md5sum ~{output_basename}.vcf.gz | awk '{ print $1 }' > ~{output_basename}.md5sum
+    >>>
+
+    output {
+        File filtered_vcf = "~{output_basename}.vcf.gz"
+        File filtered_vcf_idx = "~{output_basename}.vcf.gz.tbi"
+        File filtered_vcf_md5sum = "~{output_basename}.md5sum"
+    }
+
+    runtime {
+        cpu: 1
+        memory: "4 GiB"
+        disks: "local-disk " + disk_gb + " SSD"
+        preemptible: preemptible
+        maxRetries: 1
+        docker: "us.gcr.io/broad-gotc-prod/bcftools-vcftools:2.0.0-1.24-0.1.17-1784569943"
+        noAddress: true
+    }
+}
+
+task CreateContigRegions {
+    input {
+        File fasta_index
+        String contig
+        Int shard_size_bp = 25000000
+
+        Int preemptible = 3
+    }
+
+    command <<<
+        set -euxo pipefail
 
         python3 <<EOF
-        import pandas as pd
-        qc_metrics = ['~{sep="', '" qc_metrics}']
-        merged_qc_metrics = pd.concat([pd.read_csv(qc_metric, sep='\t', dtype=str) for qc_metric in qc_metrics])
-        merged_qc_metrics.to_csv('~{output_basename}.qc_metrics.tsv', sep='\t', index=False)
+        import sys
+
+        contig = "~{contig}"
+        shard_size = ~{shard_size_bp}
+
+        with open("~{fasta_index}", "r") as f:
+            for line in f:
+                parts = line.strip().split('\t')
+                if parts[0] == contig:
+                    length = int(parts[1])
+                    for start in range(1, length + 1, shard_size):
+                        end = min(start + shard_size - 1, length)
+                        print(f"{contig}:{start}-{end}")
+                    sys.exit(0)
+                    
+        print(f"Contig {contig} not found in FASTA index", file=sys.stderr)
+        sys.exit(1)
         EOF
     >>>
-
+    
     output {
-        File merged_qc_metrics = "~{output_basename}.qc_metrics.tsv"
+        Array[String] regions = read_lines(stdout())
     }
-
+    
     runtime {
-        docker: docker
-        disks: "local-disk " + disk_size_gb + " HDD"
-        memory: mem_gb + " GiB"
-        cpu: cpu
+        docker: "us.gcr.io/broad-dsde-methods/python-data-slim:1.0"
+        memory: "1 GiB"
+        cpu: 1
+        disks: "local-disk 10 HDD"
         preemptible: preemptible
+        maxRetries: 1
+        noAddress: true
     }
 }
 
-task FilterVcfByInfo {
+task ConcatAndFinalizeVcfs {
     input {
-        File vcf
-        File? vcf_index
-        Float info_threshold
-        String basename
-
-        Int disk_size_gb = ceil(2*size(vcf, "GiB")) + 10
-        Int cpu = 1
-        Int mem_gb = 4
-        String docker = "us.gcr.io/broad-dsde-methods/bcftools_bgzip:beagle_imputation_v1.0.0"
+        Array[File] vcfs
+        String output_basename
+        String? extra_args
+        File updated_header
     }
+
+    Int disk_gb = ceil(3.1 * size(vcfs, "GiB")) + 10
+    Int preemptible = 3
 
     command <<<
-        set -e -o pipefail
+        set -euxo pipefail
 
-        bcftools filter -i 'INFO/INFO >= ~{info_threshold}' -Oz -o ~{basename}.vcf.gz ~{vcf}
-        bcftools index -t ~{basename}.vcf.gz
+        # on-the-fly indexing is not allowed with --naive, so we do it separately afterwards
+        bcftools concat \
+            -f ~{write_lines(vcfs)} \
+            ~{extra_args} \
+            -Oz -o temp.vcf.gz
+
+        # Extract current header containing the full sample list
+        bcftools view -h temp.vcf.gz > current_header.vcf
+        
+        # Extract Picard-sorted ##contig lines from donor header
+        grep '^##contig=' ~{updated_header} > sorted_contigs.txt
+        
+        # Strip unsorted ##contig lines from current header
+        grep -v '^##contig=' current_header.vcf > stripped_header.vcf
+        
+        # Splice sorted contigs into current header before the #CHROM line
+        awk '/^#CHROM/ {system("cat sorted_contigs.txt")} {print}' stripped_header.vcf > final_header.vcf
+
+        bcftools reheader -h final_header.vcf -o ~{output_basename}.vcf.gz temp.vcf.gz
+        bcftools index -t ~{output_basename}.vcf.gz
+
+        echo "Calculating MD5..."
+        md5sum ~{output_basename}.vcf.gz | awk '{ print $1 }' > ~{output_basename}.md5sum
     >>>
 
-    runtime {
-        docker: docker
-        disks: "local-disk ${disk_size_gb} SSD"
-        memory: mem_gb + " GiB"
-        cpu: cpu
-        preemptible: 3
-        maxRetries: 1
-        noAddress: true
-    }
-
     output {
-        File output_vcf = "~{basename}.vcf.gz"
-        File output_vcf_index = "~{basename}.vcf.gz.tbi"
-    }
-}
-
-task SelectVariantRecordsOnly {
-    input {
-        File vcf
-        File? vcf_index
-        String basename
-
-        Int disk_size_gb = ceil(2*size(vcf, "GiB")) + 10
-        Int cpu = 1
-        Int memory_mb = 3000
-        String gatk_docker = "us.gcr.io/broad-gatk/gatk:4.6.1.0"
-    }
-    Int command_mem = memory_mb - 1500
-    Int max_heap = memory_mb - 1000
-
-    command {
-        set -e -o pipefail
-
-        # keep alt sites (i.e. remove hom ref sites)
-        bcftools view -i 'GT[*]="alt"' -Oz -o ~{basename}.vcf.gz ~{vcf}
+        File concatenated_vcf = "~{output_basename}.vcf.gz"
+        File concatenated_vcf_idx = "~{output_basename}.vcf.gz.tbi"
+        File concatenated_vcf_md5sum = "~{output_basename}.md5sum"
     }
 
     runtime {
-        docker: gatk_docker
-        disks: "local-disk ${disk_size_gb} SSD"
-        memory: "${memory_mb} MiB"
-        cpu: cpu
+        cpu: 1
+        memory: "4 GiB"
+        disks: "local-disk " + disk_gb + " SSD"
+        preemptible: preemptible
         maxRetries: 1
-        preemptible: 3
+        docker: "us.gcr.io/broad-gotc-prod/bcftools-vcftools:2.0.0-1.24-0.1.17-1784569943"
         noAddress: true
-    }
-
-    output {
-        File output_vcf = "~{basename}.vcf.gz"
-    }
-}
-
-task CreateHomRefSitesOnlyVcf {
-    input {
-        File vcf
-        File? vcf_index
-        String basename
-
-        Int disk_size_gb = ceil(2*size(vcf, "GiB")) + 10
-        Int cpu = 1
-        Int memory_mb = 6000
-        String gatk_docker = "us.gcr.io/broad-gatk/gatk:4.6.1.0"
-    }
-    Int command_mem = memory_mb - 1500
-    Int max_heap = memory_mb - 1000
-
-    command {
-        set -e -o pipefail
-
-        # create header with only first 8 columns and store that
-        bcftools view -h ~{vcf} | grep "^##" > ~{basename}.vcf
-        bcftools view -h ~{vcf} | grep -v "^##" | cut -f1-8 >> ~{basename}.vcf
-
-        # append first 8 columns of hom ref sites to previously stored header
-        bcftools query -e 'GT[*]="alt"' -f '%CHROM\t%POS\t%ID\t%REF\t%ALT\t%QUAL\t%FILTER\t%INFO\n' ~{vcf} >> ~{basename}.vcf
-
-        bgzip ~{basename}.vcf
-    }
-
-    runtime {
-        docker: gatk_docker
-        disks: "local-disk ${disk_size_gb} SSD"
-        memory: "${memory_mb} MiB"
-        cpu: cpu
-        maxRetries: 1
-        preemptible: 3
-        noAddress: true
-    }
-
-    output {
-        File output_vcf = "~{basename}.vcf.gz"
     }
 }
 
@@ -373,7 +338,7 @@ task SplitCramManifestIntoBatches {
         df = pd.read_csv("~{cram_manifest}", sep='\t')
 
         # Check for required columns
-        required_cols = ['sample_id', 'cram_path', 'cram_index_path']
+        required_cols = ['cram_path', 'cram_index_path']
         missing_cols = [col for col in required_cols if col not in df.columns]
 
         if missing_cols:
@@ -396,6 +361,7 @@ task SplitCramManifestIntoBatches {
         disks: "local-disk 10 HDD"
         memory: "1 GiB"
         preemptible: 3
+        maxRetries: 1
         noAddress: true
     }
 
@@ -406,32 +372,30 @@ task SplitCramManifestIntoBatches {
 
 task ConvertInputArraysToManifest {
     input {
-        Array[String] sample_ids
         Array[String] cram_paths
         Array[String] cram_index_paths
         String output_filename = "manifest.tsv"
     }
 
     command <<<
-        set -euo pipefail
+        set -euxo pipefail
 
         python3 << 'EOF'
         import sys
 
-        sample_ids = ['~{sep="', '" sample_ids}']
         cram_paths = ['~{sep="', '" cram_paths}']
         cram_index_paths = ['~{sep="', '" cram_index_paths}']
 
         # Validate all arrays have the same length
-        if not (len(sample_ids) == len(cram_paths) == len(cram_index_paths)):
-            print(f"ERROR: Input arrays have different lengths: sample_ids={len(sample_ids)}, cram_paths={len(cram_paths)}, cram_index_paths={len(cram_index_paths)}", file=sys.stderr)
+        if not (len(cram_paths) == len(cram_index_paths)):
+            print(f"ERROR: Input arrays have different lengths: cram_paths={len(cram_paths)}, cram_index_paths={len(cram_index_paths)}", file=sys.stderr)
             sys.exit(1)
 
         # Write TSV with headers
         with open('~{output_filename}', 'w') as f:
-            f.write("sample_id\tcram_path\tcram_index_path\n")
-            for sample_id, cram_path, cram_index_path in zip(sample_ids, cram_paths, cram_index_paths):
-                f.write(f"{sample_id}\t{cram_path}\t{cram_index_path}\n")
+            f.write("cram_path\tcram_index_path\n")
+            for cram_path, cram_index_path in zip(cram_paths, cram_index_paths):
+                f.write(f"{cram_path}\t{cram_index_path}\n")
         EOF
     >>>
 
@@ -441,6 +405,7 @@ task ConvertInputArraysToManifest {
         memory: "1 GiB"
         disks: "local-disk 10 HDD"
         preemptible: 3
+        maxRetries: 1
         noAddress: true
     }
 
@@ -451,23 +416,24 @@ task ConvertInputArraysToManifest {
 
 task UpdateHeader {
     input {
-        File vcf
+        File bcf
         File ref_dict
         String? pipeline_header_line
         String output_basename
 
+        String docker
+
+        Int disk_size_gb = ceil(2.1 * size(bcf, "GiB") + 5)
         Int mem_gb = 2
         Int cpu = 1
-        Int disk_size_gb = ceil(2.1 * size(vcf, "GiB") + 5)
-        Int max_retries = 1
-        String docker
+        Int preemptible = 3
     }
 
     command <<<
-        set -xeuo pipefail
+        set -euxo pipefail
 
         # Set correct reference dictionary
-        bcftools view -h --no-version ~{vcf} > old_header.vcf
+        bcftools view -h --no-version ~{bcf} > old_header.vcf
         java -jar /picard.jar UpdateVcfSequenceDictionary -I old_header.vcf --SD ~{ref_dict} -O updated_header.vcf
 
         # Add pipeline_header_line if provided
@@ -478,7 +444,9 @@ task UpdateHeader {
         fi
 
         # Apply the final header (with ref dict and optionally pipeline_header_line) to the VCF
-        bcftools reheader -h updated_header.vcf -o ~{output_basename}.vcf.gz ~{vcf}
+        # Output indexed for downstream use
+        bcftools reheader -h updated_header.vcf -o ~{output_basename}.bcf ~{bcf}
+        bcftools index ~{output_basename}.bcf
     >>>
 
     runtime {
@@ -486,13 +454,15 @@ task UpdateHeader {
         disks: "local-disk " + disk_size_gb + " SSD"
         memory: mem_gb + " GiB"
         cpu: cpu
-        maxRetries: max_retries
-        preemptible: 3
+        preemptible: preemptible
+        maxRetries: 1
         noAddress: true
     }
 
     output {
-        File output_vcf = "~{output_basename}.vcf.gz"
+        File output_bcf = "~{output_basename}.bcf"
+        File output_bcf_idx = "~{output_basename}.bcf.csi"
+        File updated_header = "updated_header.vcf"
     }
 }
 
@@ -506,11 +476,12 @@ task GatherVcfsNoIndex {
         Int memory_mb = 10000
         Int disk_size_gb = ceil(3*size(input_vcfs, "GiB")) + 10
     }
+
     Int command_mem = memory_mb - 1500
     Int max_heap = memory_mb - 1000
 
     command <<<
-        set -e -o pipefail
+        set -euxo pipefail
 
         gatk --java-options "-Xms~{command_mem}m -Xmx~{max_heap}m" \
         GatherVcfs \
@@ -528,44 +499,6 @@ task GatherVcfsNoIndex {
     }
     output {
         File output_vcf = "~{output_vcf_basename}.vcf.gz"
-    }
-}
-
-task CreateVcfIndexAndMd5 {
-    input {
-        File vcf_input
-
-        Int disk_size_gb = ceil(1.1*size(vcf_input, "GiB")) + 10
-        Int cpu = 1
-        Int memory_mb = 6000
-        String gatk_docker = "us.gcr.io/broad-gatk/gatk:4.5.0.0"
-        Int preemptible = 3
-    }
-
-    String vcf_basename = basename(vcf_input, ".vcf.gz")
-
-    command <<<
-        set -e -o pipefail
-
-        ln -sf ~{vcf_input} ~{vcf_basename}.vcf.gz
-
-        bcftools index -t ~{vcf_basename}.vcf.gz
-
-        md5sum ~{vcf_basename}.vcf.gz | awk '{ print $1 }' > ~{vcf_basename}.md5sum
-    >>>
-    runtime {
-        docker: gatk_docker
-        disks: "local-disk ${disk_size_gb} SSD"
-        memory: "${memory_mb} MiB"
-        cpu: cpu
-        preemptible: preemptible
-        maxRetries: 1
-        noAddress: true
-    }
-    output {
-        File output_vcf = "~{vcf_basename}.vcf.gz"
-        File output_vcf_index = "~{vcf_basename}.vcf.gz.tbi"
-        File output_vcf_md5sum = "~{vcf_basename}.md5sum"
     }
 }
 
@@ -589,7 +522,7 @@ task CollectQCMetrics {
     Int disk_size_gb = ceil(2*size(imputed_vcf, "GiB") + 50)
 
     command <<<
-        set -euo pipefail
+        set -euxo pipefail
 
         cat <<'EOF' > script.py
         import hail as hl
@@ -614,6 +547,7 @@ task CollectQCMetrics {
         memory: mem_gb + " GiB"
         cpu: cpu
         preemptible: preemptible
+        maxRetries: 1
         noAddress: true
     }
 
