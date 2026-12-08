@@ -63,9 +63,9 @@ This gateway workflow expects manifest- or array-based CRAM inputs and a GLIMPSE
 | `sample_batch_size` | Number of samples per batch for gateway-level scaling (default: `500`). |
 | `postprocessing_shard_size_bp` | Size of genomic shards (in base pairs) for parallelizing postprocessing steps; default `25000000` (25 Mb). |
 | `glimpse_phase_cpu_override` | Optional override for the number of threads used by GLIMPSE2 chunk phasing. If unset, the batch workflow defaults to `4` threads. The number of vCPUs is set by the machine type (see `glimpse_phase_machine_tiers`). |
-| `glimpse_phase_machine_tiers` | Optional table of predefined machine types available to GLIMPSE2 chunk phasing, as an array of `{"mem_gb": <Int>, "machine_type": "<GCP machine type>"}` objects. If unset, the batch workflow's default table is used. See [GLIMPSE2 phase machine tiers and out-of-memory retry](#glimpse2-phase-machine-tiers-and-out-of-memory-retry). |
-| `glimpse_phase_oom_retry_tier_step` | Optional number of tiers to move up the table when a phasing chunk is rerun after running out of memory; `0` disables the rerun. If unset, the batch workflow defaults to `1`. |
-| `glimpse_phase_allowed_return_codes` | Optional return codes the first phasing attempt is allowed to exit with; any non-zero code in the list triggers the rerun on a larger machine. If unset, the batch workflow defaults to `[0, 137]` (`137` is an out-of-memory kill). |
+| `glimpse_phase_machine_tiers` | Table of predefined machine types available to GLIMPSE2 chunk phasing, as an array of `{"mem_gb": <Int>, "machine_type": "<GCP machine type>"}` objects. Defaults to the C3D table shown in [GLIMPSE2 phase machine tiers and out-of-memory retry](#glimpse2-phase-machine-tiers-and-out-of-memory-retry). |
+| `glimpse_phase_oom_retry_tier_step` | Number of tiers to move up the table when a phasing chunk is rerun after running out of memory; `0` disables the rerun (default: `1`). |
+| `glimpse_phase_allowed_return_codes` | Return codes the first phasing attempt is allowed to exit with; any non-zero code in the list triggers the rerun on a larger machine (default: `[0, 137]`, where `137` is an out-of-memory kill). |
 | `merge_batch_sizes` | Parameterizable batch sizes per hierarchical merge level (default: `[100]`). |
 | `merge_do_localization` | Booleans indicating whether to localize input files at each corresponding hierarchical merge level (default: `[true]`). |
 | `merge_timeouts_min` | Per-file download timeouts in minutes when streaming at each hierarchical merge level; `0` disables timeout (default: `[0]`). |
@@ -124,9 +124,9 @@ When run through `Glimpse2LowPassImputation`, most of these inputs are passed th
 | `call_indels` | Whether to include indels during calling/imputation; default `false`. |
 | `calling_batch_size` | Number of samples per internal calling batch; default `100`. |
 | `glimpse_phase_cpu_override` | Optional override for the number of threads used by GLIMPSE2 chunk phasing. If unset, defaults to `4` threads. The number of vCPUs is set by the machine type (see `glimpse_phase_machine_tiers`). |
-| `glimpse_phase_machine_tiers` | Optional table of predefined machine types available to GLIMPSE2 chunk phasing, as an array of `{"mem_gb": <Int>, "machine_type": "<GCP machine type>"}` objects. Defaults to the C3D table shown below. See [GLIMPSE2 phase machine tiers and out-of-memory retry](#glimpse2-phase-machine-tiers-and-out-of-memory-retry). |
-| `glimpse_phase_oom_retry_tier_step` | Optional number of tiers to move up the table when a phasing chunk is rerun after running out of memory; `0` disables the rerun. Default `1`. |
-| `glimpse_phase_allowed_return_codes` | Optional return codes the first phasing attempt is allowed to exit with; any non-zero code in the list triggers the rerun on a larger machine. Default `[0, 137]` (`137` is an out-of-memory kill). |
+| `glimpse_phase_machine_tiers` | Required table of predefined machine types available to GLIMPSE2 chunk phasing, as an array of `{"mem_gb": <Int>, "machine_type": "<GCP machine type>"}` objects. The gateway workflow supplies its default table. See [GLIMPSE2 phase machine tiers and out-of-memory retry](#glimpse2-phase-machine-tiers-and-out-of-memory-retry). |
+| `glimpse_phase_oom_retry_tier_step` | Number of tiers to move up the table when a phasing chunk is rerun after running out of memory; `0` disables the rerun; default `1`. |
+| `glimpse_phase_allowed_return_codes` | Return codes the first phasing attempt is allowed to exit with; any non-zero code in the list triggers the rerun on a larger machine; default `[0, 137]` (`137` is an out-of-memory kill). |
 | `glimpse_docker` | Docker image used for GLIMPSE2 phasing, ligation, and header update tasks. |
 
 ### Batch internal processing
@@ -149,9 +149,9 @@ When run through `Glimpse2LowPassImputation`, most of these inputs are passed th
 
 GLIMPSE2 chunk phasing runs on predefined Google Cloud machine types chosen from a table of tiers, and a chunk that runs out of memory is rerun once on a larger machine by the workflow itself.
 
-**Machine selection.** `ComputeShardsAndMemoryPerShard` reads a memory request (in GB, capped at 256) for each reference chunk from the reference chunks file. `SelectGlimpsePhaseMachineTypes` then assigns each chunk the smallest tier whose `mem_gb` is at least the request, or the largest tier if none is. The rerun machine is `glimpse_phase_oom_retry_tier_step` tiers further up the table, capped at the largest tier. The table does not need to be sorted.
+**Machine selection.** `ComputeShardsAndMemoryPerShard` reads a memory request (in GB, capped at 240) for each reference chunk from the reference chunks file. `SelectGlimpsePhaseMachineTypes` then assigns each chunk the smallest tier whose `mem_gb` is at least the request, or the largest tier if none is. The rerun machine is `glimpse_phase_oom_retry_tier_step` tiers further up the table, capped at the largest tier. The table does not need to be sorted.
 
-The default table is:
+The default table, set in the gateway workflow, is:
 
 | `mem_gb` | `machine_type` |
 |----------|-------------------|
@@ -183,7 +183,7 @@ To use a different machine family or different sizes, supply `glimpse_phase_mach
 3. A chunk that is already on the largest tier (or when `glimpse_phase_oom_retry_tier_step` is `0`) has no larger machine to move to, so an out-of-memory exit is an ordinary failure.
 4. `GlimpsePhase_Try2` only accepts a zero return code.
 
-Any other failure of either attempt, including an out-of-memory failure that is not tolerated, is retried once on the same machine type (`maxRetries: 1`) and then fails the workflow. Preemptions are handled separately: both attempts are preemptible, and a preempted attempt is restarted and resumes from its own most recently saved checkpoint.
+Any other failure of either attempt, including an out-of-memory failure that is not tolerated, is retried on the same machine type (`maxRetries: 3`) and then fails the workflow. Preemptions are handled separately: both attempts are preemptible, and a preempted attempt is restarted and resumes from its own most recently saved checkpoint.
 
 ### Batch outputs
 

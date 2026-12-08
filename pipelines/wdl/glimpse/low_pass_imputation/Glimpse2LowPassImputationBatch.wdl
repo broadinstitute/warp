@@ -38,17 +38,10 @@ workflow Glimpse2LowPassImputationBatch {
         # Each chunk runs on the smallest tier whose mem_gb covers its requested memory (the largest tier is
         # used if none does); see SelectGlimpsePhaseMachineTypes. To use a different machine family, add
         # intermediate sizes, or add headroom by understating mem_gb, supply a different table.
-        Array[MachineTier] glimpse_phase_machine_tiers = [
-            object { mem_gb: 8,   machine_type: "c3d-highcpu-4" },
-            object { mem_gb: 16,  machine_type: "c3d-standard-4" },
-            object { mem_gb: 32,  machine_type: "c3d-highmem-4" },
-            object { mem_gb: 64,  machine_type: "c3d-highmem-8" },
-            object { mem_gb: 128, machine_type: "c3d-highmem-16" },
-            object { mem_gb: 240, machine_type: "c3d-highmem-30" },
-            object { mem_gb: 480, machine_type: "c3d-highmem-60" }
-        ]
+        Array[MachineTier] glimpse_phase_machine_tiers
+        
         # WDL-level retry-on-OOM: if the first phase attempt exits with a non-zero code listed in
-        # glimpse_phase_allowed_return_codes (137 = OOM kill), the chunk is rerun once, this many tiers
+        # glimpse_phase_allowed_return_codes (e.g., 137 = OOM kill), the chunk is rerun once, this many tiers
         # further up the table. Set the step to 0 to disable the retry.
         Int glimpse_phase_oom_retry_tier_step = 1
         Array[Int] glimpse_phase_allowed_return_codes = [0, 137]
@@ -200,6 +193,8 @@ workflow Glimpse2LowPassImputationBatch {
                 }
             }
 
+            # check for existence of success_marker before accepting Try1 output
+            # (to avoid truncated or erroneous output from bad attempts that hit an allowed return code)
             File final_phase_vcf = select_first([if defined(GlimpsePhase_Try1.success_marker) then GlimpsePhase_Try1.imputed_vcf else GlimpsePhase_Try2.imputed_vcf])
             File final_phase_vcf_index = select_first([if defined(GlimpsePhase_Try1.success_marker) then GlimpsePhase_Try1.imputed_vcf_index else GlimpsePhase_Try2.imputed_vcf_index])
         }
@@ -619,8 +614,8 @@ task GlimpsePhase {
         File? checkpoint_from_previous_attempt
         Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 10)
         Int preemptible = 30
-        # retries after a failure that is not a preemption; kept low because an OOM retried on the same machine rarely succeeds
-        Int max_retries = 1
+        # retries after a failure that is not a preemption
+        Int max_retries = 3
         String docker
     }
 

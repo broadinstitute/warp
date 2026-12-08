@@ -49,11 +49,25 @@ workflow Glimpse2LowPassImputation {
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
 
-        # Predefined machine types for the glimpse phase task, as (mem_gb, machine_type) tiers, and WDL-level
-        # retry-on-OOM settings. Defaults are defined in Glimpse2LowPassImputationBatch.
-        Array[MachineTier]? glimpse_phase_machine_tiers
-        Int? glimpse_phase_oom_retry_tier_step
-        Array[Int]? glimpse_phase_allowed_return_codes
+        # Predefined machine types available to the GLIMPSE2 phase task, as (memory, machine type) tiers.
+        # Each chunk runs on the smallest tier whose mem_gb covers its requested memory (the largest tier is
+        # used if none does); see SelectGlimpsePhaseMachineTypes. To use a different machine family, add
+        # intermediate sizes, or add headroom by understating mem_gb, supply a different table.
+        Array[MachineTier] glimpse_phase_machine_tiers = [
+            object { mem_gb: 8,   machine_type: "c3d-highcpu-4" },
+            object { mem_gb: 16,  machine_type: "c3d-standard-4" },
+            object { mem_gb: 32,  machine_type: "c3d-highmem-4" },
+            object { mem_gb: 64,  machine_type: "c3d-highmem-8" },
+            object { mem_gb: 128, machine_type: "c3d-highmem-16" },
+            object { mem_gb: 240, machine_type: "c3d-highmem-30" },
+            object { mem_gb: 480, machine_type: "c3d-highmem-60" }
+        ]
+
+        # WDL-level retry-on-OOM: if the first phase attempt exits with a non-zero code listed in
+        # glimpse_phase_allowed_return_codes (e.g., 137 = OOM kill), the chunk is rerun once, this many tiers
+        # further up the table. Set the step to 0 to disable the retry.
+        Int glimpse_phase_oom_retry_tier_step = 1
+        Array[Int] glimpse_phase_allowed_return_codes = [0, 137]
 
         # Multilevel Paste Configuration
         Array[Int] merge_batch_sizes = [100]        # adjust or add levels if needed
