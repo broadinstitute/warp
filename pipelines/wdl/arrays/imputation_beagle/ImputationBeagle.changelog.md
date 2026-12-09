@@ -1,3 +1,13 @@
+# 5.0.0
+2026-12-02 (Date of Last Commit)
+
+### Breaking changes
+* Remove optional inputs `beagle_phase_memory_in_gb` and `beagle_impute_memory_in_gb`
+* Add optional inputs to define machine types to use with WDL-implemented retry for Phase and Impute tasks.
+
+### Additional changes
+* Use predefined machine types with WDL-implemented retry for Phase and Impute tasks.
+
 # 4.2.1
 2026-10-26 (Date of Last Commit)
 

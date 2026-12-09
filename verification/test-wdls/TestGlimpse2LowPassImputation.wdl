@@ -20,6 +20,9 @@ workflow TestGlimpse2LowPassImputation {
 
         Int? glimpse_phase_cpu_override
 
+        Array[MachineTier]? glimpse_phase_machine_tiers
+        Int? glimpse_phase_oom_retry_tier_step
+        Array[Int]? glimpse_phase_allowed_return_codes
 
         File fasta
         File fasta_index
