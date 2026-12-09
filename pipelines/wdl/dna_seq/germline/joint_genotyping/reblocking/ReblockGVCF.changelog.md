@@ -1,4 +1,4 @@
-# 2.4.5
+# 2.5.0
 2026-12-09 (Date of Last Commit)
 
 * Updated the GCP GATK Docker image used by the ReblockGVCF workflow for compatibility with gVCFs produced by newer versions of DRAGEN. This expands the set of gVCFs that can pass reblocking
