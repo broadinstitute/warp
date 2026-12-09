@@ -127,8 +127,11 @@ The effect is limited to chrM, a few dozen records per sample.
    records go to `lowQualVariantToGQ0HomRef` instead of the pass-through, followed by a new image
    and a new pin in `ReblockGVCF.wdl`. The current bge truth stays valid.
 2. **Pass-through is acceptable.** Regenerate the bge truth with the new image, and correct the
-   ReblockGVCF 2.5.0 changelog entry, which says the image update does not change outputs.
+   ReblockGVCF 2.4.5 changelog entry, which says the image update does not change outputs.
    First check that downstream joint genotyping accepts chrM records with no GQ and no PL.
+
+**Outcome (2026-12-09):** option 2 was chosen. ReblockGVCF 2.5.0 documents the new chrM
+behavior in its changelog. The bge truth still has to be regenerated with the new image.
 
 ## Not checked
 

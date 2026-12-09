@@ -1,7 +1,12 @@
+# 1.2.4
+2026-12-09 (Date of Last Commit)
+
+* Updated the version of the imported ReblockGVCF workflow, which now documents that it passes DRAGEN chrM variant records with SQ and no GQ or PL through unchanged. No functional impact on this pipeline, because its gVCFs are not produced by DRAGEN
+
 # 1.2.3
 2026-11-04 (Date of Last Commit)
 
-* Updated the GCP GATK Docker image used by the imported ReblockGVCF workflow for compatibility with gVCFs produced by newer versions of DRAGEN; this only expands the set of gVCFs that can pass reblocking and does not change previously passing reblocked gVCF outputs
+* Updated the GCP GATK Docker image used by the imported ReblockGVCF workflow for compatibility with gVCFs produced by newer versions of DRAGEN. This expands the set of gVCFs that can pass reblocking and changes the chrM output only for DRAGEN gVCFs that report SQ instead of GQ and PL
 * Updated the shared ValidateVCF and Reblock tasks to expose configurable disk_size and preemptible_tries inputs; no functional impact on this pipeline's outputs
 
 # 1.2.2

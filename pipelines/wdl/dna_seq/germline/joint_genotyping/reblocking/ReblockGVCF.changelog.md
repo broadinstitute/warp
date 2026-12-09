@@ -1,7 +1,12 @@
+# 2.5.0
+2026-12-09 (Date of Last Commit)
+
+* Documented an output change introduced by the GCP GATK Docker image update in version 2.4.5. For gVCFs produced by DRAGEN versions that report somatic quality (SQ) instead of GQ and PL on chrM, the Reblock task now passes the chrM variant records through unchanged, keeping the ALT allele, FILTER and FORMAT fields. Earlier versions converted each of these records to a GQ0 homozygous-reference block. Records with GQ or PL, and gVCFs that are not produced by DRAGEN, are unchanged
+
 # 2.4.5
 2026-11-04 (Date of Last Commit)
 
-* Updated the GCP GATK Docker image used by the ReblockGVCF workflow for compatibility with gVCFs produced by newer versions of DRAGEN; this only expands the set of gVCFs that can pass reblocking and does not change the outputs of gVCFs that previously passed
+* Updated the GCP GATK Docker image used by the ReblockGVCF workflow for compatibility with gVCFs produced by newer versions of DRAGEN. This expands the set of gVCFs that can pass reblocking. It also changes the chrM output for DRAGEN gVCFs that report SQ instead of GQ and PL; see version 2.5.0
 * Updated the shared ValidateVCF and Reblock tasks to expose configurable disk_size and preemptible_tries inputs; no functional impact on this pipeline's outputs
 
 
