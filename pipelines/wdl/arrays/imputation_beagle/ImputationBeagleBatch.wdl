@@ -17,6 +17,7 @@ workflow ImputationBeagleBatch {
     Array[Array[Int]] ends_with_overlaps # end positions with overlaps for each chunk, organized by contig and chunk
     Array[Array[Int]] starts # start positions without overlaps for each chunk, organized by contig and chunk
     Array[Array[Int]] ends # end positions without overlaps for each chunk, organized by contig and chunk
+    Array[Array[String]] chunk_regions # "all", or "PAR1" / "nonPAR" / "PAR2" on chrX, organized by contig and chunk
 
     Boolean impute_with_allele_probabilities # set to true if multiple batches will be merged
     
@@ -45,6 +46,12 @@ workflow ImputationBeagleBatch {
     String beagle_impute_initial_machine_type
     String beagle_impute_retry_machine_type
     Array[Int] beagle_allowed_return_codes = [0, 137]
+
+    # optional genetic maps for the three chrX regions, to use the same maps the reference panel was phased with;
+    # a region whose map is not given uses the chrX map found under genetic_maps_path
+    String? chrX_par1_genetic_map
+    String? chrX_nonpar_genetic_map
+    String? chrX_par2_genetic_map
   }
 
   scatter (contig_index in range(length(contigs_to_process))) {
@@ -57,6 +64,10 @@ workflow ImputationBeagleBatch {
 
     scatter (chunk_index in range(length(pre_chunked_multi_sample_vcfs[contig_index]))) {
       String chunk_basename = "${contig}_chunk_${chunk_index}"
+      String chunk_region = chunk_regions[contig_index][chunk_index]
+      String chunk_genetic_map = if (chunk_region == "PAR1") then select_first([chrX_par1_genetic_map, genetic_map_filename]) else if (chunk_region == "nonPAR") then select_first([chrX_nonpar_genetic_map, genetic_map_filename]) else if (chunk_region == "PAR2") then select_first([chrX_par2_genetic_map, genetic_map_filename]) else genetic_map_filename
+      # chrX nonPAR always needs allele probabilities: DR2 and AF are recomputed counting each male once
+      Boolean chunk_impute_with_allele_probabilities = impute_with_allele_probabilities || chunk_region == "nonPAR"
 
       call beagleTasks.Phase as Phase_Try1 {
         input:
@@ -64,7 +75,7 @@ workflow ImputationBeagleBatch {
           ref_panel_bref3 = bref3_filename,
           chrom = contig,
           basename = "${chunk_basename}.phased",
-          genetic_map_file = genetic_map_filename,
+          genetic_map_file = chunk_genetic_map,
           start = starts_with_overlaps[contig_index][chunk_index],
           end = ends_with_overlaps[contig_index][chunk_index],
           cpu = beagle_cpu,
@@ -79,7 +90,7 @@ workflow ImputationBeagleBatch {
             ref_panel_bref3 = bref3_filename,
             chrom = contig,
             basename = "${chunk_basename}.phased",
-            genetic_map_file = genetic_map_filename,
+            genetic_map_file = chunk_genetic_map,
             start = starts_with_overlaps[contig_index][chunk_index],
             end = ends_with_overlaps[contig_index][chunk_index],
             cpu = beagle_cpu,
@@ -98,10 +109,10 @@ workflow ImputationBeagleBatch {
           ref_panel_bref3 = bref3_filename,
           chrom = contig,
           basename = "${chunk_basename}.imputed",
-          genetic_map_file = genetic_map_filename,
+          genetic_map_file = chunk_genetic_map,
           start = starts_with_overlaps[contig_index][chunk_index],
           end = ends_with_overlaps[contig_index][chunk_index],
-          impute_with_allele_probabilities = impute_with_allele_probabilities,
+          impute_with_allele_probabilities = chunk_impute_with_allele_probabilities,
           cpu = beagle_cpu,
           machine_type = beagle_impute_initial_machine_type,
           allowed_return_codes = beagle_allowed_return_codes
@@ -114,10 +125,10 @@ workflow ImputationBeagleBatch {
             ref_panel_bref3 = bref3_filename,
             chrom = contig,
             basename = "${chunk_basename}.imputed",
-            genetic_map_file = genetic_map_filename,
+            genetic_map_file = chunk_genetic_map,
             start = starts_with_overlaps[contig_index][chunk_index],
             end = ends_with_overlaps[contig_index][chunk_index],
-            impute_with_allele_probabilities = impute_with_allele_probabilities,
+            impute_with_allele_probabilities = chunk_impute_with_allele_probabilities,
             cpu = beagle_cpu,
             machine_type = beagle_impute_retry_machine_type,
             allowed_return_codes = [0]

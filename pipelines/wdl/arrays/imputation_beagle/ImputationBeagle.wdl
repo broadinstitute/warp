@@ -50,6 +50,19 @@ workflow ImputationBeagle {
     Int recompute_dr2_and_af_from_chunks_preemptible_sample_cutoff = 30000
     Int reannotate_dr2_and_af_preemptible_sample_cutoff = 4000
 
+    # chrX (only used when chrX is among the contigs processed)
+    File? chrX_sample_sex_tsv # tab-separated, header line, columns sample_id and sex (XX / XY); required for chrX
+    Boolean chrX_male_haploid_output = false # false: males stay diploid-coded in nonPAR, as Beagle writes them; true: haploid GT, DS in 0-1, two-value GP
+    Boolean impute_chrX_par = true # false: only chrX nonPAR is imputed
+    Boolean skip_invalid_chrX_par_chunks = true # a PAR chunk with too few panel markers is left out instead of failing the workflow
+    Int chrX_par1_end = 2781479 # GRCh38: last base of PAR1
+    Int chrX_par2_start = 155701383 # GRCh38: first base of PAR2
+    # genetic maps for the three chrX regions (the ones the reference panel was phased with);
+    # a region whose map is not given uses plink.chrX.GRCh38.withchr.map under genetic_maps_path
+    String? chrX_par1_genetic_map
+    String? chrX_nonpar_genetic_map
+    String? chrX_par2_genetic_map
+
   }
 
   call beagleTasks.CreateVcfIndex {
@@ -88,7 +101,12 @@ workflow ImputationBeagle {
       unique_variant_ids_suffix = unique_variant_ids_suffix,
       gatk_docker = gatk_docker,
       ubuntu_docker = ubuntu_docker,
-      error_count_override = error_count_override
+      error_count_override = error_count_override,
+      chrX_sample_sex_tsv = chrX_sample_sex_tsv,
+      impute_chrX_par = impute_chrX_par,
+      skip_invalid_chrX_par_chunks = skip_invalid_chrX_par_chunks,
+      chrX_par1_end = chrX_par1_end,
+      chrX_par2_start = chrX_par2_start
   }
 
   # GATHER CHECK CHUNKS OUTPUT: top level is contig, next level is chunks, so [chr][chunk], or [[chr1.chunk0, chr1.chunk1], [chr2.chunk0, chr2.chunk1], ...]
@@ -129,6 +147,10 @@ workflow ImputationBeagle {
         ends_with_overlaps = CheckChunks.ends_with_overlaps,
         starts = CheckChunks.starts,
         ends = CheckChunks.ends,
+        chunk_regions = CheckChunks.chunk_regions,
+        chrX_par1_genetic_map = chrX_par1_genetic_map,
+        chrX_nonpar_genetic_map = chrX_nonpar_genetic_map,
+        chrX_par2_genetic_map = chrX_par2_genetic_map,
         impute_with_allele_probabilities = multiple_sample_batches,
         ref_dict = ref_dict,
         contigs_to_process = contigs_to_process,
@@ -177,8 +199,13 @@ workflow ImputationBeagle {
     scatter (chunk_index in range(length(imputed_chunked_batched_multi_sample_vcfs_by_contig))) {
       String contig_chunk_basename = "${contig_basename}.chunk_${chunk_index}.imputed"
 
-      # only process and merge sample chunks if there is more than one
-      if (multiple_sample_batches) {
+      # chrX nonPAR: DR2 and AF are always recomputed, counting each XY sample as one haplotype
+      String chunk_region = CheckChunks.chunk_regions[contig_index][chunk_index]
+      Boolean is_chrX_nonpar = chunk_region == "nonPAR"
+      Boolean recompute_annotations = multiple_sample_batches || is_chrX_nonpar
+
+      # process and merge sample chunks if there is more than one, or if the annotations must be recomputed
+      if (recompute_annotations) {
         # pre-process batched chunks for merging
         scatter (batch_index in range(length(imputed_chunked_batched_multi_sample_vcfs_by_contig[chunk_index]))) {
           call beagleTasks.QuerySampleChunkedVcfForReannotation {
@@ -196,7 +223,22 @@ workflow ImputationBeagle {
             input:
               query_file = QuerySampleChunkedVcfForReannotation.output_query_file,
               n_samples = QuerySampleChunkedVcfForReannotation.n_samples,
+              males_are_haploid = is_chrX_nonpar,
+              sample_ids = QuerySampleChunkedVcfForReannotation.sample_ids,
+              sample_sex_tsv = chrX_sample_sex_tsv,
           }
+
+          # optional: write chrX nonPAR males as haploid (after the sums above, which use Beagle's own values)
+          if (is_chrX_nonpar && chrX_male_haploid_output) {
+            call beagleTasks.ConvertChrXMalesToHaploid {
+              input:
+                vcf = RemoveAPAnnotations.output_vcf,
+                sample_sex_tsv = select_first([chrX_sample_sex_tsv]),
+                basename = "${contig_chunk_basename}.batch_${batch_index}.males_haploid",
+                preemptible = if (CountSamples.nSamples > merge_sample_chunks_vcfs_with_paste_preemptible_sample_cutoff) then 0 else 3,
+            }
+          }
+          File batch_vcf_for_merge = select_first([ConvertChrXMalesToHaploid.output_vcf, RemoveAPAnnotations.output_vcf])
         } # end of batch scatter
 
         call beagleTasks.RecomputeDR2AndAfFromChunks {
@@ -205,16 +247,20 @@ workflow ImputationBeagle {
             preemptible = if (CountSamples.nSamples > recompute_dr2_and_af_from_chunks_preemptible_sample_cutoff) then 0 else 3,
         }
 
-        call beagleTasks.MergeSampleChunksVcfsWithPaste {
-          input:
-            input_vcfs = RemoveAPAnnotations.output_vcf,
-            output_vcf_basename = "${contig_chunk_basename}.samples_merged",
-            preemptible = if (CountSamples.nSamples > merge_sample_chunks_vcfs_with_paste_preemptible_sample_cutoff) then 0 else 3,
+        if (multiple_sample_batches) {
+          call beagleTasks.MergeSampleChunksVcfsWithPaste {
+            input:
+              input_vcfs = batch_vcf_for_merge,
+              output_vcf_basename = "${contig_chunk_basename}.samples_merged",
+              preemptible = if (CountSamples.nSamples > merge_sample_chunks_vcfs_with_paste_preemptible_sample_cutoff) then 0 else 3,
+          }
         }
+        # a single sample batch has nothing to merge
+        File all_batches_vcf = select_first([MergeSampleChunksVcfsWithPaste.output_vcf, batch_vcf_for_merge[0]])
 
         call beagleTasks.CreateVcfIndex as IndexMergedSampleChunksVcfs {
           input:
-            vcf_input = MergeSampleChunksVcfsWithPaste.output_vcf,
+            vcf_input = all_batches_vcf,
             gatk_docker = gatk_docker
         }
 
@@ -228,7 +274,7 @@ workflow ImputationBeagle {
         }
       } # end of sample-batch level processing
 
-      if (!multiple_sample_batches) {
+      if (!recompute_annotations) {
         # there's only one sample batch
         File only_batch_contig_chunk_vcf = imputed_chunked_batched_multi_sample_vcfs_by_contig[chunk_index][0]
         File only_batch_contig_chunk_vcf_index = imputed_chunked_batched_multi_sample_vcf_indexes_by_contig[chunk_index][0]

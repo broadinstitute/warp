@@ -220,6 +220,255 @@ task CountValidContigChunks {
   }
 }
 
+# Chunk boundaries for one contig. Other contigs: exactly the arithmetic the workflow used before.
+# chrX: PAR1, nonPAR and PAR2 are chunked separately, and no chunk or overlap crosses a PAR boundary,
+# because the reference panel is phased per region and males are haploid only in nonPAR.
+task ComputeChunkBoundaries {
+  input {
+    String chrom
+    Int chrom_length
+    Int chunk_length
+    Int chunk_overlaps
+    Boolean split_chrX_by_par = true
+    Boolean impute_chrX_par = true
+    Int chrX_par1_end = 2781479      # GRCh38: last base of PAR1
+    Int chrX_par2_start = 155701383  # GRCh38: first base of PAR2
+
+    String python_docker = "us.gcr.io/broad-dsde-methods/samtools-suite:v1.1"
+    Int cpu = 1
+    Int memory_mb = 2000
+  }
+  command <<<
+    set -e -o pipefail
+
+    python3 << "EOF"
+    import math
+    chrom, chrom_length, chunk_length, chunk_overlaps = "~{chrom}", ~{chrom_length}, ~{chunk_length}, ~{chunk_overlaps}
+    split_chrx, impute_par = "~{split_chrX_by_par}" == "true", "~{impute_chrX_par}" == "true"
+    par1_end, par2_start = ~{chrX_par1_end}, ~{chrX_par2_start}
+
+    # (label, first base, last base). Chunks and their overlaps never cross a region boundary.
+    if chrom == "chrX" and split_chrx:
+        regions = [("nonPAR", par1_end + 1, par2_start - 1)]
+        if impute_par:
+            regions = [("PAR1", 1, par1_end)] + regions + [("PAR2", par2_start, chrom_length)]
+    else:
+        regions = [("all", 1, chrom_length)]
+
+    rows = []
+    for label, first, last in regions:
+        for i in range(math.ceil((last - first + 1) / chunk_length)):
+            start = first + i * chunk_length
+            end = min(last, first + (i + 1) * chunk_length - 1)
+            rows.append((start, end, max(first, start - chunk_overlaps), min(last, end + chunk_overlaps), label))
+    for name, col in (("starts", 0), ("ends", 1), ("starts_with_overlaps", 2), ("ends_with_overlaps", 3), ("regions", 4)):
+        with open(name + ".txt", "w") as f:
+            f.write("".join(str(r[col]) + "\n" for r in rows))
+    EOF
+  >>>
+  output {
+    Array[Int] starts = read_lines("starts.txt")
+    Array[Int] ends = read_lines("ends.txt")
+    Array[Int] starts_with_overlaps = read_lines("starts_with_overlaps.txt")
+    Array[Int] ends_with_overlaps = read_lines("ends_with_overlaps.txt")
+    Array[String] regions = read_lines("regions.txt")   # "all", or "PAR1" / "nonPAR" / "PAR2" on chrX
+  }
+  runtime {
+    docker: python_docker
+    disks: "local-disk 10 HDD"
+    memory: "${memory_mb} MiB"
+    cpu: cpu
+    preemptible: 3
+    maxRetries: 1
+    noAddress: true
+  }
+}
+
+# Which chunks of a contig go on to imputation, and how many failures should stop the workflow.
+# A chunk that fails the overlap check stops the workflow, as before, unless it is a chrX PAR chunk and
+# skip_invalid_par_chunks is true: arrays carry few PAR markers, so such a chunk is left out instead.
+task SelectChunksToImpute {
+  input {
+    Array[Boolean] valids
+    Array[String] regions
+    Boolean skip_invalid_par_chunks = true
+  }
+  command <<<
+    set -e -o pipefail
+
+    valids=(~{sep=" " valids})
+    regions=(~{sep=" " regions})
+    : > chunk_indices.txt
+    blocking=0
+    for i in "${!valids[@]}"; do
+      if [ "${valids[$i]}" = "true" ]; then
+        echo "$i" >> chunk_indices.txt
+      elif [ "~{skip_invalid_par_chunks}" = "true" ] && { [ "${regions[$i]}" = "PAR1" ] || [ "${regions[$i]}" = "PAR2" ]; }; then
+        echo "chunk $i (${regions[$i]}) failed the overlap check and will not be imputed" >&2
+      else
+        echo "$i" >> chunk_indices.txt
+        blocking=$((blocking + 1))
+      fi
+    done
+    echo "$blocking" > n_blocking_failures.txt
+  >>>
+  output {
+    Array[Int] chunk_indices = read_lines("chunk_indices.txt")
+    Int n_blocking_failures = read_int("n_blocking_failures.txt")
+  }
+  runtime {
+    docker: "us.gcr.io/broad-dsde-methods/ubuntu:20.04"
+    disks: "local-disk 10 HDD"
+    memory: "2 GiB"
+    cpu: 1
+    preemptible: 3
+    maxRetries: 1
+    noAddress: true
+  }
+}
+
+# chrX nonPAR, before Beagle. The reference panel codes males as homozygous diploid, so the target must too:
+#   - a haploid call (any sample) becomes homozygous diploid: 1 -> 1/1, 0 -> 0/0, . -> ./.
+#   - a call with two different alleles in a sample labelled XY is set to missing; Beagle fills it in
+# Samples with no XX/XY label are left diploid as they are.
+task PrepareChrXNonParChunk {
+  input {
+    File vcf
+    File sample_sex_tsv   # tab-separated, header line, columns sample_id and sex (XX/F/FEMALE, XY/M/MALE)
+    String basename
+
+    Int disk_size_gb = ceil(3 * size(vcf, "GiB")) + 10
+    Int cpu = 2
+    Int memory_mb = 4000
+  }
+  command <<<
+    set -euo pipefail
+
+    cat > prepare.awk << 'EOF'
+    # first file: the sex table (tab-separated, header line; columns sample_id and sex, else the first two)
+    FNR == NR {
+      if (FNR == 1) {
+        id_col = 1; sex_col = 2
+        for (i = 1; i <= NF; i++) { if ($i == "sample_id") id_col = i; if ($i == "sex") sex_col = i }
+        next
+      }
+      s = toupper($sex_col)
+      if (s == "XY" || s == "M" || s == "MALE") is_xy[$id_col] = 1
+      if (s == "XX" || s == "F" || s == "FEMALE") is_xx[$id_col] = 1
+      next
+    }
+    /^##/ { print; next }
+    /^#CHROM/ {
+      for (i = 10; i <= NF; i++) { xy[i] = ($i in is_xy); n_xy += xy[i]; n_xx += ($i in is_xx) }
+      n_samples = NF - 9
+      print; next
+    }
+    {
+      n_fmt = split($9, fmt, ":"); gt_idx = 0
+      for (k = 1; k <= n_fmt; k++) if (fmt[k] == "GT") gt_idx = k
+      if (gt_idx == 0) { print; next }
+      for (i = 10; i <= NF; i++) {
+        if (n_fmt == 1) gt = $i; else { n_val = split($i, val, ":"); gt = val[gt_idx] }
+        n_al = split(gt, al, /[\/|]/)
+        new_gt = gt
+        if (n_al == 1) { new_gt = (gt == "." ? "./." : gt "/" gt); n_haploid++ }      # haploid call -> homozygous diploid
+        else if (xy[i] && al[1] != al[2]) { new_gt = "./."; n_masked++ }                # XY sample, two different alleles -> missing
+        if (new_gt != gt) {
+          if (n_fmt == 1) $i = new_gt
+          else { val[gt_idx] = new_gt; out = val[1]; for (k = 2; k <= n_val; k++) out = out ":" val[k]; $i = out }
+        }
+      }
+      print
+    }
+    END {
+      printf "samples %d, labelled XX %d, labelled XY %d, haploid calls recoded %d, XY heterozygous calls masked %d\n", n_samples, n_xx, n_xy, n_haploid, n_masked > "/dev/stderr"
+      if (n_xx + n_xy == 0) { print "ERROR: no sample in the VCF has an XX or XY label in the sex table" > "/dev/stderr"; exit 1 }
+    }
+    EOF
+
+    awk -F'\t' -v OFS='\t' -f prepare.awk ~{sample_sex_tsv} <(bgzip -dc ~{vcf}) | bgzip -o ~{basename}.vcf.gz
+  >>>
+  runtime {
+    docker: "us.gcr.io/broad-dsde-methods/bcftools_bgzip:beagle_imputation_v1.0.0"
+    disks: "local-disk " + disk_size_gb + " HDD"
+    memory: memory_mb + " MiB"
+    cpu: cpu
+    preemptible: 3
+    maxRetries: 1
+    noAddress: true
+  }
+  output {
+    File output_vcf = "~{basename}.vcf.gz"
+  }
+}
+
+# chrX nonPAR, after Beagle, only when haploid male output is asked for. For each sample labelled XY:
+# GT becomes one allele, DS is halved (0 to 1) and GP becomes two values. Other samples are untouched.
+# CHROM to FORMAT are not changed, so sample batches can still be pasted together afterwards.
+task ConvertChrXMalesToHaploid {
+  input {
+    File vcf
+    File sample_sex_tsv
+    String basename
+
+    Int disk_size_gb = ceil(3 * size(vcf, "GiB")) + 10
+    Int cpu = 2
+    Int memory_mb = 4000
+    Int preemptible = 3
+  }
+  command <<<
+    set -euo pipefail
+
+    cat > haploid.awk << 'EOF'
+    # first file: the sex table (tab-separated, header line; columns sample_id and sex, else the first two)
+    FNR == NR {
+      if (FNR == 1) {
+        id_col = 1; sex_col = 2
+        for (i = 1; i <= NF; i++) { if ($i == "sample_id") id_col = i; if ($i == "sex") sex_col = i }
+        next
+      }
+      s = toupper($sex_col)
+      if (s == "XY" || s == "M" || s == "MALE") is_xy[$id_col] = 1
+      if (s == "XX" || s == "F" || s == "FEMALE") is_xx[$id_col] = 1
+      next
+    }
+    /^##/ { print; next }
+    /^#CHROM/ { for (i = 10; i <= NF; i++) xy[i] = ($i in is_xy); print; next }
+    {
+      n_fmt = split($9, fmt, ":"); gt_idx = 0; ds_idx = 0; gp_idx = 0
+      for (k = 1; k <= n_fmt; k++) { if (fmt[k] == "GT") gt_idx = k; if (fmt[k] == "DS") ds_idx = k; if (fmt[k] == "GP") gp_idx = k }
+      if (gt_idx == 0) { print; next }
+      for (i = 10; i <= NF; i++) if (xy[i]) {
+        n_val = split($i, val, ":")
+        split(val[gt_idx], al, /[\/|]/)
+        if (ds_idx > 0 && ds_idx <= n_val && val[ds_idx] != ".") {
+          d = val[ds_idx] / 2                       # the two imputed copies of one haplotype, averaged
+          val[gt_idx] = (d > 0.5 ? "1" : "0")
+          val[ds_idx] = sprintf("%.4g", d)
+          if (gp_idx > 0 && gp_idx <= n_val) val[gp_idx] = sprintf("%.4g,%.4g", 1 - d, d)
+        } else val[gt_idx] = al[1]
+        out = val[1]; for (k = 2; k <= n_val; k++) out = out ":" val[k]; $i = out
+      }
+      print
+    }
+    EOF
+
+    awk -F'\t' -v OFS='\t' -f haploid.awk ~{sample_sex_tsv} <(bgzip -dc ~{vcf}) | bgzip -o ~{basename}.vcf.gz
+  >>>
+  runtime {
+    docker: "us.gcr.io/broad-dsde-methods/bcftools_bgzip:beagle_imputation_v1.0.0"
+    disks: "local-disk " + disk_size_gb + " HDD"
+    memory: memory_mb + " MiB"
+    cpu: cpu
+    preemptible: preemptible
+    maxRetries: 1
+    noAddress: true
+  }
+  output {
+    File output_vcf = "~{basename}.vcf.gz"
+  }
+}
+
 task StoreMetricsInfo {
   input {
     Array[String] chunk_chroms
@@ -651,7 +900,8 @@ task QuerySampleChunkedVcfForReannotation {
     set -euo pipefail
 
     bcftools query -f '%CHROM,%POS,%REF,%ALT[,%DS,%AP1,%AP2]\n' ~{vcf} | gzip -c > query_tbl.csv.gz
-    bcftools query -l ~{vcf} | wc -l | awk '{print $1}' > n_samples.txt
+    bcftools query -l ~{vcf} > sample_ids.txt
+    wc -l < sample_ids.txt | awk '{print $1}' > n_samples.txt
   >>>
 
   runtime {
@@ -667,6 +917,7 @@ task QuerySampleChunkedVcfForReannotation {
   output {
     File output_query_file = "query_tbl.csv.gz"
     Int n_samples = read_int("n_samples.txt")
+    File sample_ids = "sample_ids.txt"
   }
 }
 
@@ -674,6 +925,10 @@ task AggregateDSandAPValuesChunked {
   input {
     File query_file
     Int n_samples
+    # chrX nonPAR only: count each XY sample as one haplotype (needs the sample IDs, in column order, and the sex table)
+    Boolean males_are_haploid = false
+    File? sample_ids
+    File? sample_sex_tsv
     Int disk_size_gb = ceil(2 * size(query_file, "GiB")) + 10
     Int mem_gb = 4
     Int cpu = 1
@@ -690,6 +945,18 @@ task AggregateDSandAPValuesChunked {
 
     n_samples = ~{n_samples}
     rows_per_chunk = ~{chunksize}
+    males_are_haploid = "~{males_are_haploid}" == "true"
+
+    # chrX nonPAR: an XY sample carries one haplotype, imputed here as two copies. Count it once.
+    is_male = np.zeros(n_samples, dtype=bool)
+    if males_are_haploid:
+      sample_ids = [line.strip() for line in open("~{default='' sample_ids}")]
+      sex_table = pd.read_csv("~{default='' sample_sex_tsv}", sep="\t", dtype=str)
+      id_col = "sample_id" if "sample_id" in sex_table.columns else sex_table.columns[0]
+      sex_col = "sex" if "sex" in sex_table.columns else sex_table.columns[1]
+      males = set(sex_table.loc[sex_table[sex_col].str.upper().isin(["XY", "M", "MALE"]), id_col])
+      is_male = np.array([s in males for s in sample_ids], dtype=bool)
+    n_haplotypes = 2 * n_samples - int(is_male.sum())
 
     dtypes_dict = {f'sample_{i}_{col}': 'float' for i in range(n_samples) for col in ("DS", "AP1", "AP2")}
     csv_names = ["CHROM","POS","REF","ALT"] + [f'sample_{i}_{col}' for i in range(n_samples) for col in ("DS", "AP1", "AP2")]
@@ -700,6 +967,14 @@ task AggregateDSandAPValuesChunked {
     for chunk in pd.read_csv("~{query_file}", names=csv_names, dtype=dtypes_dict, na_values=".", chunksize=rows_per_chunk, lineterminator="\n"):
       # sample columns are interleaved DS, AP1, AP2 per sample; reshape to (variants, samples, 3) and sum over views
       values = chunk.iloc[:, 4:].to_numpy().reshape(len(chunk), n_samples, 3)
+      if is_male.any():
+        # one haplotype per male: its probability is the mean of the two copies, its dosage half the diploid one
+        male_values = values[:, is_male, :]
+        haplotype_prob = (male_values[:, :, 1] + male_values[:, :, 2]) / 2
+        values = values.copy()
+        values[:, is_male, 0] = male_values[:, :, 0] / 2
+        values[:, is_male, 1] = haplotype_prob
+        values[:, is_male, 2] = 0.0
 
       chunk_annotations = chunk[["CHROM","POS","REF","ALT"]].copy()
       chunk_annotations["SUM_DS"] = np.sum(values[:, :, 0], axis=1)
@@ -708,6 +983,7 @@ task AggregateDSandAPValuesChunked {
       chunk_annotations["SUM_AP2"] = np.sum(values[:, :, 2], axis=1)
       chunk_annotations["SUM_AP2_SQUARED"] = np.sum(values[:, :, 2] ** 2, axis=1)
       chunk_annotations["NUM_SAMPLES"] = n_samples
+      chunk_annotations["NUM_HAPLOTYPES"] = n_haplotypes
 
       chunk_annotations.to_csv("chunked_annotations.tsv", sep="\t", index=False, header=False, mode="a")
       del chunk, values, chunk_annotations
@@ -755,10 +1031,11 @@ task RecomputeDR2AndAfFromChunks {
 
     dtypes_dict = {f'{col}': 'float' for col in ("SUM_DS", "SUM_AP1", "SUM_AP1_SQUARED", "SUM_AP2", "SUM_AP2_SQUARED")}
     dtypes_dict["NUM_SAMPLES"] = "int"
+    dtypes_dict["NUM_HAPLOTYPES"] = "int"
 
     file_paths = ["~{sep='", "' sample_chunked_annotation_files}"]
     line_chunk_size = ~{line_chunk_size}
-    column_names = ["CHROM", "POS", "REF", "ALT", "SUM_DS", "SUM_AP1", "SUM_AP1_SQUARED", "SUM_AP2", "SUM_AP2_SQUARED", "NUM_SAMPLES"]
+    column_names = ["CHROM", "POS", "REF", "ALT", "SUM_DS", "SUM_AP1", "SUM_AP1_SQUARED", "SUM_AP2", "SUM_AP2_SQUARED", "NUM_SAMPLES", "NUM_HAPLOTYPES"]
 
     # Truncate the output, then append each aggregated chunk as it is computed
     open("aggregated_annotations.tsv", "w").close()
@@ -776,24 +1053,26 @@ task RecomputeDR2AndAfFromChunks {
           "SUM_AP1_SQUARED": "sum",
           "SUM_AP2": "sum",
           "SUM_AP2_SQUARED": "sum",
-          "NUM_SAMPLES": "sum"
+          "NUM_SAMPLES": "sum",
+          "NUM_HAPLOTYPES": "sum"
       }).reset_index()
 
-      # Aggregated NUM_SAMPLES should be the same across all rows, so we can take the first value
-      num_samples = aggregated_df["NUM_SAMPLES"].iloc[0]
+      # Aggregated NUM_HAPLOTYPES should be the same across all rows, so we can take the first value.
+      # It is 2 per sample, except 1 per XY sample in chrX nonPAR.
+      num_haplotypes = aggregated_df["NUM_HAPLOTYPES"].iloc[0]
 
       # Calculate AF
-      af = aggregated_df["SUM_DS"] / (2 * num_samples)
+      af = aggregated_df["SUM_DS"] / num_haplotypes
       aggregated_df["AF"] = np.round(af, 4)
 
       # Calculate DR2
       sum_squared_ap1_ap2 = aggregated_df["SUM_AP1_SQUARED"] + aggregated_df["SUM_AP2_SQUARED"]
       sum_ap1_ap2 = aggregated_df["SUM_AP1"] + aggregated_df["SUM_AP2"]
 
-      denominator = (2 * num_samples * sum_ap1_ap2) - (sum_ap1_ap2)**2
+      denominator = (num_haplotypes * sum_ap1_ap2) - (sum_ap1_ap2)**2
 
       aggregated_df["DR2"] = np.where(
-          (af == 0) | (af == 1) | (denominator == 0), 0.00, np.round(((2 * num_samples * sum_squared_ap1_ap2) - (sum_ap1_ap2**2)) / denominator, 2)
+          (af == 0) | (af == 1) | (denominator == 0), 0.00, np.round(((num_haplotypes * sum_squared_ap1_ap2) - (sum_ap1_ap2**2)) / denominator, 2)
       )
 
       # Select relevant columns for output and add to final output
