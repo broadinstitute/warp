@@ -13,7 +13,6 @@
 
 * Updated the m3c-yap-hisat Docker image to 2.6, which adds cytozip 0.4.5, moves cemba_data to the 1.8.3 release whose snm3c_summary can build MappingSummary from cytozip counts, and pins every dependency in the conda environment so that rebuilds stop drifting
 * Changed the Summary task to call snm3c_summary with mc_format set to cz so that methylation metrics are read from the cytozip count files
-* Added the deduped BAMs as a new deduped_bam_tar_array output; previously they were written to a scratch directory and discarded with the VM
 * Added eighteen Lambda context columns to MappingSummary, which the new cemba_data revision emits for the lambda spike-in; they are zero for references without a chrL contig
 * Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: the URI it can be fetched from, its md5, the cytozip version that built it, and its primary-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against
 * Added the reference's location to the header of every .cz output, so a .cz file separated from the rest of the run still names the reference it has to be decoded against; the record is informational, since czip to_bgzip takes the reference explicitly

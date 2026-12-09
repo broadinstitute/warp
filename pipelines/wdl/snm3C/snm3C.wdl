@@ -167,7 +167,6 @@ workflow snm3C {
         Array[File] reference_version = Hisat_paired_end.reference_version
         Array[File] name_sorted_bam_array = Summary_PerCellOutput.name_sorted_bam_array
         Array[File] all_reads_3C_contacts_array = Summary_PerCellOutput.all_reads_3C_contacts_array
-        Array[File] deduped_bam_tar_array = Merge_sort_analyze.deduped_bam_tar
         Array[File] cz_array = Summary_PerCellOutput.cz_array
         Array[File] cz_count_tar_array = Merge_sort_analyze.cz_count
         File cz_reference_metadata = ReferenceMetadata.metadata
@@ -1013,9 +1012,6 @@ CODE
       tar -cf - ~{cromwell_root_dir}/output_bams/*.matrix.txt | pigz > ~{plate_id}.dedup_unique_bam_and_index_unique_bam_stats.tar.gz
       tar -cf - *.hisat3n_dna.all_reads.name_sort.bam | pigz > ~{plate_id}.hisat3n_dna.all_reads.name_sort.tar.gz
 
-      # tar deduped bams + indices (input to bam_to_cz)
-      (cd ~{cromwell_root_dir}/output_bams && tar -cf - *.deduped.bam *.deduped.bam.bai) | pigz > ~{plate_id}.hisat3n_dna.all_reads.deduped_bams.tar.gz
-
       # tar outputs of call_chromatin_contacts
       tar -cf - *.hisat3n_dna.all_reads.3C.contact.tsv.gz | pigz > ~{plate_id}.hisat3n_dna.all_reads.3C.contact.tar.gz
       tar -cf - *.hisat3n_dna.all_reads.dedup_contacts.tsv.gz | pigz > ~{plate_id}.hisat3n_dna.all_reads.dedup_contacts.tar.gz
@@ -1043,7 +1039,6 @@ CODE
         File dedup_stats_tar = "~{plate_id}.dedup_unique_bam_and_index_unique_bam_stats.tar.gz"
         File chromatin_contact_stats = "~{plate_id}.chromatin_contact_stats.tar.gz"
         File cz_count = "~{plate_id}.cz.count.tar.gz"
-        File deduped_bam_tar = "~{plate_id}.hisat3n_dna.all_reads.deduped_bams.tar.gz"
      }
 }
 
