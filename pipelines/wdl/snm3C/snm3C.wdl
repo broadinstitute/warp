@@ -95,7 +95,7 @@ workflow snm3C {
                 tarred_index_files = tarred_index_files,
                 genome_fa = genome_fa,
                 chromosome_sizes = chromosome_sizes,
-                 min_read_length = min_read_length,
+                min_read_length = min_read_length,
                 r1_adapter = r1_adapter,
                 r2_adapter = r2_adapter,
                 r1_left_cut = r1_left_cut,
