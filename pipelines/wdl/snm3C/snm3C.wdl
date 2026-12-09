@@ -906,27 +906,11 @@ task Merge_sort_analyze {
             reference_fasta="$WORKING_DIR/reference/~{genome_base}"
         fi
 
-        # mc_cov mode, and why the outputs need reference_cz to be read, are
-        # explained in the snM3C docs under "Creates cytozip .cz files".
-        # NOTE: ReferenceMetadata repeats the mode as its own literal; change
-        # both together or the metadata lies.
-        # convert_bam_strandness already defaults to True, which hisat-3n data
-        # needs, so it is deliberately not passed. Called as a Python function
-        # rather than through the czip CLI, on Wubin Ding's recommendation: it
-        # avoids an interpreter start per cell and is byte-identical.
-        #
-        # Left alone, bam_to_cz stamps the header with the abspath of the
-        # reference it read -- the Cromwell localization path, useless to a
-        # later reader. Writer takes that string as a parameter, so it is
-        # overridden with reference_cz_uri and read back, so that a cytozip
-        # release that stops honouring the override fails the task instead of
-        # silently stamping the wrong location into every cell.
         start=$(date +%s)
         echo "Call bam_to_cz from deduped.bams"
-        # Heredoc body and CODE terminator are deliberately at column 0: Cromwell
-        # strips the block's common indent, so an indented terminator is fragile.
-        # Do not re-indent them.
+
         python3 <<CODE
+
 import sys
 import cytozip.bam as cz_bam
 from cytozip import Reader
@@ -951,7 +935,7 @@ cz_bam.bam_to_cz(
 stamped = Reader(output).header["message"]
 if stamped != uri:
     sys.exit(
-        "cytozip no longer honours the Writer message override: %s records %r, "
+        "cytozip no longer honors the Writer message override: %s records %r, "
         "expected %r" % (output, stamped, uri)
     )
 CODE
@@ -1181,14 +1165,9 @@ task Summary {
     }
 }
 
-# Identifies the reference_cz the .cz outputs were encoded against, which they
-# cannot be read without. Records three things that answer different questions:
-# the URI to fetch it from, its md5 (which still identifies it if that URI is
-# overwritten), and its per-chromosome cytosine counts. An mc_cov .cz holds one
-# row per reference cytosine, so it reproduces those counts exactly: a consumer
-# holding only the outputs can check a candidate reference with `czip summary`,
-# without this file or the original. The URI is also in each .cz header; the
-# md5 and counts are not, which is why this file is written too.
+# Identifies the reference_cz the .cz outputs cannot be read without: its URI,
+# md5, and per-chromosome cytosine counts, which an mc_cov .cz reproduces
+# exactly and so can be checked against with `czip summary`. See the snM3C docs.
 task ReferenceMetadata {
     input {
         File reference_cz
