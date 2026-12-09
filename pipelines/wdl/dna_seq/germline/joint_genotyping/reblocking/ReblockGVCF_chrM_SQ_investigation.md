@@ -130,8 +130,8 @@ The effect is limited to chrM, a few dozen records per sample.
    ReblockGVCF 2.4.5 changelog entry, which says the image update does not change outputs.
    First check that downstream joint genotyping accepts chrM records with no GQ and no PL.
 
-**Outcome (2026-12-09):** option 2 was chosen. ReblockGVCF 2.5.0 documents the new chrM
-behavior in its changelog. The bge truth still has to be regenerated with the new image.
+**Outcome (2026-12-09):** option 2 was chosen. The ReblockGVCF 2.4.5 changelog entry, not yet
+released, now describes the new chrM behavior. The bge truth still has to be regenerated with the new image.
 
 ## Not checked
 
