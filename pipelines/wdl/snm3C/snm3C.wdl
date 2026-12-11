@@ -14,6 +14,11 @@ workflow snm3C {
         File tarred_index_files
         File genome_fa
         File chromosome_sizes
+        # Reference .cz of every cytosine position in genome_fa, built with
+        # `czip build_ref -g <genome_fa>`. Must be built from the same genome_fa:
+        # mc_cov mode takes coordinates from it, and a mismatch decodes to the
+        # wrong positions silently. See the snM3C docs for reference_cz.
+        File reference_cz
 
         String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
         String r2_adapter = "AGATCGGAAGAGCGTCGTGTAGGGA"
@@ -24,11 +29,10 @@ workflow snm3C {
         Int min_read_length = 30
         Int num_upstr_bases = 0
         Int num_downstr_bases = 2
-        Int compress_level = 5
         Int batch_number = 6
     }
     #docker images
-    String m3c_yap_hisat_docker = "m3c-yap-hisat:2.4"
+    String m3c_yap_hisat_docker = "m3c-yap-hisat:2.6"
     # Determine docker prefix based on cloud provider
     String gcr_docker_prefix = "us.gcr.io/broad-gotc-prod/"
     String acr_docker_prefix = "dsppipelinedev.azurecr.io/"
@@ -43,8 +47,36 @@ workflow snm3C {
         }
     }
 
+    # Where consumers can fetch the reference; written into every .cz header and
+    # into cz_reference_metadata. Derived from reference_cz rather than declared
+    # separately so it cannot name a file other than the one actually read. A
+    # workflow-level File still holds the submitted URI; only a task's File is
+    # rewritten to a localized path.
+    String reference_cz_uri = reference_cz
+
+    # A non-URI value would record a location nobody else can fetch from, and
+    # would also mean the coercion above yielded a localized path.
+    if (sub(reference_cz_uri, "^[a-zA-Z0-9+.-]+://.+$", "") != "") {
+        call utils.ErrorWithMessage as ErrorMessageInvalidReferenceUri {
+        input:
+            message = "reference_cz must be supplied as a URI of the form <scheme>://<path>, e.g. gs://bucket/hg38_allc.cz, because its location is recorded in every .cz output."
+        }
+    }
+
     # version of the pipeline
-    String pipeline_version = "4.1.1"
+    String pipeline_version = "5.0.0"
+
+    call ReferenceMetadata {
+        input:
+            reference_cz = reference_cz,
+            reference_cz_uri = reference_cz_uri,
+            genome_fa = genome_fa,
+            plate_id = plate_id,
+            pipeline_version = pipeline_version,
+            num_upstr_bases = num_upstr_bases,
+            num_downstr_bases = num_downstr_bases,
+            docker = docker_prefix + m3c_yap_hisat_docker
+    }
 
     call Demultiplexing {
         input:
@@ -91,10 +123,10 @@ workflow snm3C {
                paired_end_unique_tar = Hisat_paired_end.unique_bam_tar,
                read_overlap_tar = Hisat_single_end.remove_overlaps_output_bam_tar,
                genome_fa = genome_fa,
+               reference_cz = reference_cz,
+               reference_cz_uri = reference_cz_uri,
                num_upstr_bases = num_upstr_bases,
                num_downstr_bases = num_downstr_bases,
-               compress_level = compress_level,
-               chromosome_sizes = chromosome_sizes,
                plate_id = plate_id,
                docker = docker_prefix + m3c_yap_hisat_docker,
                cromwell_root_dir = cromwell_root_dir,
@@ -105,14 +137,10 @@ workflow snm3C {
     call Summary_PerCellOutput {
        input:
             name_sorted_bams = Merge_sort_analyze.name_sorted_bam,
-            unique_reads_cgn_extraction_allc = Merge_sort_analyze.allc,
-            unique_reads_cgn_extraction_tbi = Merge_sort_analyze.tbi,
+            cz = Merge_sort_analyze.cz,
             all_reads_3C_contacts = Merge_sort_analyze.all_reads_3C_contacts,
-            unique_reads_cgn_extraction_allc_extract = Merge_sort_analyze.extract_allc_output_allc_tar,
-            unique_reads_cgn_extraction_tbi_extract = Merge_sort_analyze.extract_allc_output_tbi_tar,
             plate_id = plate_id,
-            docker = docker_prefix + m3c_yap_hisat_docker,
-            cromwell_root_dir = cromwell_root_dir
+            docker = docker_prefix + m3c_yap_hisat_docker
     }
 
     call Summary {
@@ -123,8 +151,7 @@ workflow snm3C {
             r2_hisat3n_stats = Hisat_single_end.hisat3n_dna_split_reads_summary_R2_tar,
             dedup_stats = Merge_sort_analyze.dedup_stats_tar,
             chromatin_contact_stats = Merge_sort_analyze.chromatin_contact_stats,
-            allc_uniq_reads_stats = Merge_sort_analyze.allc_uniq_reads_stats,
-            unique_reads_cgn_extraction_tbi = Merge_sort_analyze.extract_allc_output_tbi_tar,
+            cz_counts = Merge_sort_analyze.cz_count,
             plate_id = plate_id,
             docker = docker_prefix + m3c_yap_hisat_docker,
             cromwell_root_dir = cromwell_root_dir,
@@ -139,11 +166,10 @@ workflow snm3C {
         File MappingSummary = Summary.mapping_summary
         Array[File] reference_version = Hisat_paired_end.reference_version
         Array[File] name_sorted_bam_array = Summary_PerCellOutput.name_sorted_bam_array
-        Array[File] unique_reads_cgn_extraction_allc_array = Summary_PerCellOutput.unique_reads_cgn_extraction_allc_array
-        Array[File] unique_reads_cgn_extraction_tbi_array = Summary_PerCellOutput.unique_reads_cgn_extraction_tbi_array
         Array[File] all_reads_3C_contacts_array = Summary_PerCellOutput.all_reads_3C_contacts_array
-        Array[File] unique_reads_cgn_extraction_allc_extract_array = Summary_PerCellOutput.unique_reads_cgn_extraction_allc_extract_array
-        Array[File] unique_reads_cgn_extraction_tbi_extract_array = Summary_PerCellOutput.unique_reads_cgn_extraction_tbi_extract_array
+        Array[File] cz_array = Summary_PerCellOutput.cz_array
+        Array[File] cz_count_tar_array = Merge_sort_analyze.cz_count
+        File cz_reference_metadata = ReferenceMetadata.metadata
     }
 }
 
@@ -765,13 +791,14 @@ task Merge_sort_analyze {
         String cromwell_root_dir
         String cloud_provider
 
-        #input for allcools bam-to-allc
+        #input for bam_to_cz
         File genome_fa
         String genome_base = basename(genome_fa)
+        File reference_cz
+        # recorded in the header of every .cz written below
+        String reference_cz_uri
         Int num_upstr_bases
         Int num_downstr_bases
-        Int compress_level
-        File chromosome_sizes
 
         String cpu_platform = "Intel Ice Lake"
         Int disk_size = 1000
@@ -819,17 +846,9 @@ task Merge_sort_analyze {
       UNIQUE_BAMS=($(ls | grep "\.hisat3n_dna.unique_aligned.bam"))
       SPLIT_BAMS=($(ls | grep "\.hisat3n_dna.split_reads.read_overlap.bam"))
 
-      # for allcools bam-to-allc
-      if [ ~{num_upstr_bases} -eq 0 ]; then
-         mcg_context=CGN
-      else
-         mcg_context=HCGN
-      fi
-
       # make directories
       mkdir ~{cromwell_root_dir}/output_bams
       mkdir ~{cromwell_root_dir}/temp
-      mkdir ~{cromwell_root_dir}/allc-${mcg_context}
 
       task() {
         local file=$1
@@ -887,31 +906,58 @@ task Merge_sort_analyze {
             reference_fasta="$WORKING_DIR/reference/~{genome_base}"
         fi
 
+        # mc_cov mode, and why the outputs need reference_cz to be read, are
+        # explained in the snM3C docs under "Creates cytozip .cz files".
+        # NOTE: ReferenceMetadata repeats the mode as its own literal; change
+        # both together or the metadata lies.
+        # convert_bam_strandness already defaults to True, which hisat-3n data
+        # needs, so it is deliberately not passed. Called as a Python function
+        # rather than through the czip CLI, on Wubin Ding's recommendation: it
+        # avoids an interpreter start per cell and is byte-identical.
+        #
+        # Left alone, bam_to_cz stamps the header with the abspath of the
+        # reference it read -- the Cromwell localization path, useless to a
+        # later reader. Writer takes that string as a parameter, so it is
+        # overridden with reference_cz_uri and read back, so that a cytozip
+        # release that stops honouring the override fails the task instead of
+        # silently stamping the wrong location into every cell.
         start=$(date +%s)
-        echo "Call allcools bam-to-allc from deduped.bams"
-        /opt/conda/bin/allcools bam-to-allc \
-        --bam_path ~{cromwell_root_dir}/output_bams/${name}.bam \
-        --reference_fasta $reference_fasta \
-        --output_path "${sample_id}.allc.tsv.gz" \
-        --num_upstr_bases ~{num_upstr_bases} \
-        --num_downstr_bases ~{num_downstr_bases} \
-        --compress_level ~{compress_level} \
-        --save_count_df \
-        --convert_bam_strandness
-        end=$(date +%s)
-        elapsed=$((end - start))
-        echo "Elapsed time to allcools bam-to-allc $elapsed seconds"
+        echo "Call bam_to_cz from deduped.bams"
+        # Heredoc body and CODE terminator are deliberately at column 0: Cromwell
+        # strips the block's common indent, so an indented terminator is fragile.
+        # Do not re-indent them.
+        python3 <<CODE
+import sys
+import cytozip.bam as cz_bam
+from cytozip import Reader
 
-        start=$(date +%s)
-        echo "Call allcools extract-all"
-        allcools extract-allc --strandness merge \
-        --allc_path ${sample_id}.allc.tsv.gz \
-        --output_prefix ~{cromwell_root_dir}/allc-${mcg_context}/${sample_id} \
-        --mc_contexts ${mcg_context} \
-        --chrom_size_path ~{chromosome_sizes}
+uri = "~{reference_cz_uri}"
+output = "${sample_id}.cz"
+
+_Writer = cz_bam.Writer
+cz_bam.Writer = lambda *a, **k: _Writer(*a, **{**k, "message": uri})
+
+cz_bam.bam_to_cz(
+    bam_path="~{cromwell_root_dir}/output_bams/${name}.bam",
+    genome="$reference_fasta",
+    reference="~{reference_cz}",
+    output=output,
+    mode="mc_cov",
+    num_upstr_bases=~{num_upstr_bases},
+    num_downstr_bases=~{num_downstr_bases},
+    save_count_df=True,
+)
+
+stamped = Reader(output).header["message"]
+if stamped != uri:
+    sys.exit(
+        "cytozip no longer honours the Writer message override: %s records %r, "
+        "expected %r" % (output, stamped, uri)
+    )
+CODE
         end=$(date +%s)
         elapsed=$((end - start))
-        echo "Elapsed time to allcools extract-all $elapsed seconds"
+        echo "Elapsed time to bam_to_cz $elapsed seconds"
 
         echo "Remove some bams"
         rm ${sample_id}.hisat3n_dna.all_reads.bam
@@ -971,12 +1017,9 @@ task Merge_sort_analyze {
       tar -cf - *.hisat3n_dna.all_reads.dedup_contacts.tsv.gz | pigz > ~{plate_id}.hisat3n_dna.all_reads.dedup_contacts.tar.gz
       tar -cf - *.hisat3n_dna.all_reads.contact_stats.csv | pigz > ~{plate_id}.chromatin_contact_stats.tar.gz
 
-      # tar outputs of allcools
-      tar -cf - *.allc.tsv.gz | pigz > ~{plate_id}.allc.tsv.tar.gz
-      tar -cf - *.allc.tsv.gz.tbi | pigz > ~{plate_id}.allc.tbi.tar.gz
-      tar -cf -  *.allc.tsv.gz.count.csv | pigz > ~{plate_id}.allc.count.tar.gz
-      tar -cf -  ~{cromwell_root_dir}/allc-${mcg_context}/*.gz | pigz > ~{plate_id}.extract-allc.tar.gz
-      tar -cf -  ~{cromwell_root_dir}/allc-${mcg_context}/*.tbi | pigz > ~{plate_id}.extract-allc_tbi.tar.gz
+      # tar outputs of bam_to_cz
+      tar -cf - *.cz | pigz > ~{plate_id}.cz.tar.gz
+      tar -cf -  *.cz.count.csv | pigz > ~{plate_id}.cz.count.tar.gz
     >>>
 
     runtime {
@@ -989,16 +1032,13 @@ task Merge_sort_analyze {
     }
 
      output {
-        File allc = "~{plate_id}.allc.tsv.tar.gz"
-        File tbi = "~{plate_id}.allc.tbi.tar.gz"
+        File cz = "~{plate_id}.cz.tar.gz"
         File all_reads_dedup_contacts = "~{plate_id}.hisat3n_dna.all_reads.dedup_contacts.tar.gz"
         File all_reads_3C_contacts = "~{plate_id}.hisat3n_dna.all_reads.3C.contact.tar.gz"
         File name_sorted_bam = "~{plate_id}.hisat3n_dna.all_reads.name_sort.tar.gz"
         File dedup_stats_tar = "~{plate_id}.dedup_unique_bam_and_index_unique_bam_stats.tar.gz"
         File chromatin_contact_stats = "~{plate_id}.chromatin_contact_stats.tar.gz"
-        File allc_uniq_reads_stats = "~{plate_id}.allc.count.tar.gz"
-        File extract_allc_output_tbi_tar = "~{plate_id}.extract-allc_tbi.tar.gz"
-        File extract_allc_output_allc_tar  = "~{plate_id}.extract-allc.tar.gz"
+        File cz_count = "~{plate_id}.cz.count.tar.gz"
      }
 }
 
@@ -1006,12 +1046,8 @@ task Summary_PerCellOutput {
     input {
         # to generate list of files per file type
         Array[File] name_sorted_bams
-        Array[File] unique_reads_cgn_extraction_allc
-        Array[File] unique_reads_cgn_extraction_tbi
+        Array[File] cz
         Array[File] all_reads_3C_contacts
-        Array[File] unique_reads_cgn_extraction_allc_extract
-        Array[File] unique_reads_cgn_extraction_tbi_extract
-        String cromwell_root_dir
 
         String docker
         String plate_id
@@ -1047,11 +1083,8 @@ task Summary_PerCellOutput {
         # output files at a cell level
         echo "Untar files needed at per cell level"
         extract_and_remove ~{sep=' ' name_sorted_bams}
-        extract_and_remove ~{sep=' ' unique_reads_cgn_extraction_allc}
-        extract_and_remove ~{sep=' ' unique_reads_cgn_extraction_tbi}
+        extract_and_remove ~{sep=' ' cz}
         extract_and_remove ~{sep=' ' all_reads_3C_contacts}
-        extract_and_remove ~{sep=' ' unique_reads_cgn_extraction_allc_extract}
-        extract_and_remove ~{sep=' ' unique_reads_cgn_extraction_tbi_extract}
 
     >>>
 
@@ -1064,11 +1097,8 @@ task Summary_PerCellOutput {
 
     output {
         Array[File] name_sorted_bam_array = glob("~{plate_id}.hisat3n_dna.all_reads.name_sort/*")
-        Array[File] unique_reads_cgn_extraction_allc_array = glob("~{plate_id}.allc.tsv/*")
-        Array[File] unique_reads_cgn_extraction_tbi_array = glob("~{plate_id}.allc.tbi/*")
+        Array[File] cz_array = glob("~{plate_id}.cz/*")
         Array[File] all_reads_3C_contacts_array = glob("~{plate_id}.hisat3n_dna.all_reads.3C.contact/*")
-        Array[File] unique_reads_cgn_extraction_allc_extract_array = glob("~{plate_id}.extract-allc/~{cromwell_root_dir}/allc-CGN/*")
-        Array[File] unique_reads_cgn_extraction_tbi_extract_array = glob("~{plate_id}.extract-allc_tbi/~{cromwell_root_dir}/allc-CGN/*")
     }
 }
 
@@ -1080,8 +1110,7 @@ task Summary {
         Array[File] r2_hisat3n_stats
         Array[File] dedup_stats
         Array[File] chromatin_contact_stats
-        Array[File] allc_uniq_reads_stats
-        Array[File] unique_reads_cgn_extraction_tbi
+        Array[File] cz_counts
         String plate_id
         String cromwell_root_dir
         String cloud_provider
@@ -1100,16 +1129,14 @@ task Summary {
         if [ ~{cloud_provider} = "gcp" ]; then
             base_directory=~{cromwell_root_dir}
             matrix_files_dir="~{cromwell_root_dir}~{cromwell_root_dir}/output_bams"
-            allc_index_dir="~{cromwell_root_dir}~{cromwell_root_dir}/allc-*"
         else
             base_directory=$WORKING_DIR
             matrix_files_dir="$WORKING_DIR~{cromwell_root_dir}/output_bams"
-            allc_index_dir="$WORKING_DIR~{cromwell_root_dir}/allc-*"
         fi
 
         mkdir $base_directory/fastq
         mkdir $base_directory/bam
-        mkdir $base_directory/allc
+        mkdir $base_directory/cz
         mkdir $base_directory/hic
 
         extract_and_remove() {
@@ -1130,17 +1157,15 @@ task Summary {
         extract_and_remove ~{sep=' ' r2_hisat3n_stats}
         extract_and_remove ~{sep=' ' dedup_stats}
         extract_and_remove ~{sep=' ' chromatin_contact_stats}
-        extract_and_remove ~{sep=' ' allc_uniq_reads_stats}
-        extract_and_remove ~{sep=' ' unique_reads_cgn_extraction_tbi}
+        extract_and_remove ~{sep=' ' cz_counts}
 
         mv *.trimmed.stats.txt $base_directory/fastq
         mv *.hisat3n_dna_summary.txt *.hisat3n_dna_split_reads_summary.R1.txt *.hisat3n_dna_split_reads_summary.R2.txt $base_directory/bam
         mv $matrix_files_dir/*.hisat3n_dna.all_reads.deduped.matrix.txt $base_directory/bam
         mv *.hisat3n_dna.all_reads.contact_stats.csv $base_directory/hic
-        mv *.allc.tsv.gz.count.csv $base_directory/allc
-        mv $allc_index_dir/*.allc.tsv.gz.tbi $base_directory/allc
+        mv *.cz.count.csv $base_directory/cz
 
-        python3 -c 'from cemba_data.hisat3n import *;snm3c_summary()'
+        python3 -c 'from cemba_data.hisat3n import *;snm3c_summary(mc_format="cz")'
         mv MappingSummary.csv.gz ~{plate_id}_MappingSummary.csv.gz
 
     >>>
@@ -1153,5 +1178,110 @@ task Summary {
     }
     output {
         File mapping_summary = "~{plate_id}_MappingSummary.csv.gz"
+    }
+}
+
+# Identifies the reference_cz the .cz outputs were encoded against, which they
+# cannot be read without. Records three things that answer different questions:
+# the URI to fetch it from, its md5 (which still identifies it if that URI is
+# overwritten), and its per-chromosome cytosine counts. An mc_cov .cz holds one
+# row per reference cytosine, so it reproduces those counts exactly: a consumer
+# holding only the outputs can check a candidate reference with `czip summary`,
+# without this file or the original. The URI is also in each .cz header; the
+# md5 and counts are not, which is why this file is written too.
+task ReferenceMetadata {
+    input {
+        File reference_cz
+        String reference_cz_uri
+        File genome_fa
+        String plate_id
+        String pipeline_version
+        Int num_upstr_bases
+        Int num_downstr_bases
+        String docker
+    }
+
+    # kept as one expression: a private declaration that references another
+    # private declaration is not reliably in scope when Cromwell evaluates the
+    # runtime block
+    Int disk_size = ceil((size(reference_cz, "GiB") + size(genome_fa, "GiB")) * 2) + 20
+
+    command <<<
+        set -euo pipefail
+
+        out="~{plate_id}.cz_reference_metadata.txt"
+
+        ref_md5=$(md5sum ~{reference_cz} | cut -d' ' -f1)
+        ref_size=$(stat -c %s ~{reference_cz})
+        # the cytozip that BUILT the reference, which need not be the one that
+        # wrote these outputs; builds from different versions hold identical
+        # content in a different byte layout
+        ref_builder=$(czip header -I ~{reference_cz} | awk '$1=="version"{print $3}')
+        fa_md5=$(md5sum ~{genome_fa} | cut -d' ' -f1)
+        cz_ver=$(python3 -c 'import cytozip; print(cytozip.__version__)')
+
+
+        {
+            echo "# snm3C cytozip reference metadata"
+            echo "#"
+            echo "# These .cz outputs are in cytozip mc_cov mode: they store only mc and"
+            echo "# cov. Position, strand and context come from the reference .cz below,"
+            echo "# so the outputs cannot be read, or converted back to ALLC, without it."
+            echo
+            echo "plate_id             ~{plate_id}"
+            echo "pipeline_version     ~{pipeline_version}"
+            # literal: must match mode= in Merge_sort_analyze's bam_to_cz call
+            echo "cz_mode              mc_cov"
+            echo "num_upstr_bases      ~{num_upstr_bases}"
+            echo "num_downstr_bases    ~{num_downstr_bases}"
+            echo "cytozip_version      ${cz_ver}"
+            echo
+            echo "## reference_cz -- required to read the .cz outputs"
+            echo "# published_uri is also written into the header of every output .cz,"
+            echo "# readable with \`czip header -I <cell>.cz\`, so a cell file on its own"
+            echo "# still names the reference it was encoded against."
+            echo "# built_by_cytozip is the reference's own header stamp, which encodes"
+            echo "# 0.4.5 as \"0.45\"; read it against cytozip_version with that in mind."
+            echo "published_uri        ~{reference_cz_uri}"
+            echo "reference_md5        ${ref_md5}"
+            echo "size_bytes           ${ref_size}"
+            echo "built_by_cytozip     ${ref_builder}"
+            echo "genome_fa_md5        ${fa_md5}"
+            echo
+            echo "## Confirming you have the right reference"
+            echo "#"
+            echo "# An mc_cov .cz holds one row per reference cytosine, so per-chromosome"
+            echo "# row counts must match. Compare the reference you fetched against any"
+            echo "# output cell -- both files you already hold:"
+            echo "#"
+            echo "#     czip summary -I <reference>.cz | awk '{print \$1, \$NF}'"
+            echo "#     czip summary -I <any_cell>.cz  | awk '{print \$1, \$NF}'"
+            echo "#"
+            echo "# Primary-chromosome counts for the reference above:"
+            czip summary -I ~{reference_cz} \
+              | awk '$1 ~ /^chr([0-9]+|X|Y|M)$/ {print $1"\t"$NF}' \
+              | sort -V \
+              | awk '{printf "    %-6s %s\n", $1, $2}'
+            echo
+            echo "## Converting a .cz output back to ALLC"
+            echo "#"
+            echo "#     czip to_bgzip -I <cell>.cz -O <cell>.allc.tsv.gz \\"
+            echo "#         -r <reference>.cz --cov_col cov --allc_format"
+        } > "$out"
+
+        echo "Wrote $out"
+        cat "$out"
+    >>>
+
+    runtime {
+        docker: docker
+        disks: "local-disk " + disk_size + " HDD"
+        cpu: 1
+        memory: "4 GiB"
+        preemptible: 2
+    }
+
+    output {
+        File metadata = "~{plate_id}.cz_reference_metadata.txt"
     }
 }
