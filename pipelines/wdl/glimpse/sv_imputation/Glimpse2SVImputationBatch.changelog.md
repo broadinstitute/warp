@@ -1,3 +1,9 @@
+# 1.1.0
+2026-12-08 (Date of Last Commit)
+
+* Use predefined machine types with WDL-implemented retry for Phase task specified by VM tier input
+* Fetch the GCS access token before enabling command tracing in `GLIMPSE2Phase` and `UpdateHeader`, so that it is not written to the task log
+
 # 1.0.5
 2026-10-30 (Date of Last Commit)
 

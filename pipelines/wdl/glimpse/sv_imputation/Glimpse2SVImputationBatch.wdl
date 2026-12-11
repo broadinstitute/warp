@@ -4,7 +4,7 @@ import "../../../../tasks/wdl/Glimpse2SVImputationTasks.wdl" as Glimpse2SVImputa
 
 workflow Glimpse2SVImputationBatch {
     # if this changes, update the batch_pipeline_version value in Glimpse2SVImputation.wdl
-    String pipeline_version = "1.0.5"
+    String pipeline_version = "1.1.0"
 
     input {
         File input_preprocessed_joint_vcf_or_bcf
@@ -18,6 +18,18 @@ workflow Glimpse2SVImputationBatch {
         String? extra_phase_args
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
+
+        # Predefined machine types available to the GLIMPSE2 phase task, as (memory, machine type) tiers.
+        # Each chunk runs on the smallest tier whose mem_gb covers its requested memory (the largest tier is
+        # used if none does); see SelectGlimpsePhaseMachineTypes. To use a different machine family, add
+        # intermediate sizes, or add headroom by understating mem_gb, supply a different table.
+        Array[MachineTier] glimpse_phase_machine_tiers
+
+        # WDL-level retry-on-OOM: if the first phase attempt exits with a non-zero code listed in
+        # glimpse_phase_allowed_return_codes (e.g., 137 = OOM kill), the chunk is rerun once, this many tiers
+        # further up the table. Set the step to 0 to disable the retry.
+        Int glimpse_phase_oom_retry_tier_step
+        Array[Int] glimpse_phase_allowed_return_codes
 
         String output_basename
 
@@ -54,10 +66,17 @@ workflow Glimpse2SVImputationBatch {
         File panel_popped_sites_only_vcf_gz_tbi = pop_glimpse2_panel_resources[chromosome].panel_popped_sites_only_vcf_gz_tbi
         Array[String] pop_regions = select_first([pop_glimpse2_panel_resources[chromosome].pop_regions, output_regions])
 
-        scatter (k in range(length(output_regions))) {
-            Int phase_mem_gb = if (k < length(defined_phase_base_mem_values)) then defined_phase_base_mem_values[k] else 16
+        call SelectGlimpsePhaseMachineTypes {
+            input:
+                requested_mem_gb = defined_phase_base_mem_values,
+                num_shards = length(output_regions),
+                machine_tiers = glimpse_phase_machine_tiers,
+                retry_tier_step = glimpse_phase_oom_retry_tier_step
+        }
 
-            call GLIMPSE2Phase as ChunkedGLIMPSE2Phase {
+        scatter (k in range(length(output_regions))) {
+
+            call GLIMPSE2Phase as ChunkedGLIMPSE2Phase_Try1 {
                 input:
                     input_vcf_or_bcf = input_preprocessed_joint_vcf_or_bcf,
                     input_vcf_or_bcf_idx = input_preprocessed_joint_vcf_or_bcf_idx,
@@ -68,15 +87,43 @@ workflow Glimpse2SVImputationBatch {
                     output_basename = output_basename + ".shard-" + k + ".glimpse2.phased",
                     extra_phase_args = extra_phase_args,
                     docker = glimpse2_docker,
-                    mem_gb = phase_mem_gb,
-                    threads = defined_glimpse_phase_cpu_override
+                    machine_type = SelectGlimpsePhaseMachineTypes.machine_types[k],
+                    threads = defined_glimpse_phase_cpu_override,
+                    # an OOM is only tolerated if there is a larger machine to rerun on; otherwise it is a real failure
+                    allowed_return_codes = if SelectGlimpsePhaseMachineTypes.retry_machine_types[k] != SelectGlimpsePhaseMachineTypes.machine_types[k] then glimpse_phase_allowed_return_codes else [0]
             }
+
+            # A tolerated OOM leaves no success marker; rerun on the retry machine, resuming from the first attempt's
+            # checkpoint if it wrote one. Only success is accepted here.
+            if (!defined(ChunkedGLIMPSE2Phase_Try1.success_marker)) {
+                call GLIMPSE2Phase as ChunkedGLIMPSE2Phase_Try2 {
+                    input:
+                        input_vcf_or_bcf = input_preprocessed_joint_vcf_or_bcf,
+                        input_vcf_or_bcf_idx = input_preprocessed_joint_vcf_or_bcf_idx,
+                        panel_split_chunk_bin = panel_split_chunk_bins[k],
+                        input_region = input_regions[k],
+                        output_region = output_regions[k],
+                        genetic_map = genetic_map,
+                        output_basename = output_basename + ".shard-" + k + ".glimpse2.phased",
+                        extra_phase_args = extra_phase_args,
+                        docker = glimpse2_docker,
+                        machine_type = SelectGlimpsePhaseMachineTypes.retry_machine_types[k],
+                        checkpoint_from_previous_attempt = ChunkedGLIMPSE2Phase_Try1.checkpoint_for_retry,
+                        threads = defined_glimpse_phase_cpu_override,
+                        allowed_return_codes = [0]
+                }
+            }
+
+            # check for existence of success_marker before accepting Try1 output
+            # (to avoid truncated or erroneous output from bad attempts that hit an allowed return code)
+            File final_phased_bcf = select_first([if defined(ChunkedGLIMPSE2Phase_Try1.success_marker) then ChunkedGLIMPSE2Phase_Try1.phased_bcf else ChunkedGLIMPSE2Phase_Try2.phased_bcf])
+            File final_phased_bcf_idx = select_first([if defined(ChunkedGLIMPSE2Phase_Try1.success_marker) then ChunkedGLIMPSE2Phase_Try1.phased_bcf_idx else ChunkedGLIMPSE2Phase_Try2.phased_bcf_idx])
         }
 
         call GLIMPSE2Ligate {
             input:
-                phased_vcfs_or_bcfs = ChunkedGLIMPSE2Phase.phased_bcf,
-                phased_vcf_or_bcf_idxs = ChunkedGLIMPSE2Phase.phased_bcf_idx,
+                phased_vcfs_or_bcfs = final_phased_bcf,
+                phased_vcf_or_bcf_idxs = final_phased_bcf_idx,
                 output_basename = output_basename + ".glimpse2.bubble",
                 docker = glimpse2_docker
         }
@@ -134,6 +181,11 @@ struct RuntimeAttr {
     String? docker
 }
 
+struct MachineTier {
+    Int mem_gb                  # memory of the machine type, in GiB
+    String machine_type         # GCP predefined machine type, e.g. "c3d-highmem-4"
+}
+
 struct ChunkedPanelChromosome {
     Array[String] input_regions
     Array[String] output_regions
@@ -149,6 +201,62 @@ struct PopAndMarginalizePanelResourcesChromosome {
     Array[String]? pop_regions              # non-overlapping, if not provided then GLIMPSE2 chunks will be used
 }
 
+# Chooses the machine type for each GLIMPSE2 phase shard, and the machine type to rerun it on after an OOM.
+# Each shard gets the smallest tier whose mem_gb covers its requested memory (the largest tier if none does);
+# the retry machine is retry_tier_step tiers further up, capped at the largest tier.
+# This task is identical in Glimpse2LowPassImputationBatch.wdl and Glimpse2SVImputationBatch.wdl; keep them in sync.
+task SelectGlimpsePhaseMachineTypes {
+    input {
+        Array[Int] requested_mem_gb     # per shard, in GiB; shards beyond the end of this array use default_mem_gb
+        Int num_shards
+        Int default_mem_gb = 16
+        Array[MachineTier] machine_tiers
+        Int retry_tier_step
+    }
+
+    command <<<
+        set -euxo pipefail
+
+        python3 << EOF
+        import json
+
+        with open('~{write_json(machine_tiers)}') as f:
+            tiers = sorted(json.load(f), key=lambda tier: tier['mem_gb'])
+        with open('~{write_json(requested_mem_gb)}') as f:
+            requested_mem_gb = json.load(f)
+
+        if not tiers:
+            raise SystemExit('machine_tiers must contain at least one tier')
+
+        largest = len(tiers) - 1
+        retry_tier_step = max(~{retry_tier_step}, 0)
+
+        with open('machine_types.txt', 'w') as first, open('retry_machine_types.txt', 'w') as retry:
+            for shard in range(~{num_shards}):
+                mem_gb = requested_mem_gb[shard] if shard < len(requested_mem_gb) else ~{default_mem_gb}
+                tier = next((i for i, t in enumerate(tiers) if t['mem_gb'] >= mem_gb), largest)
+                first.write(tiers[tier]['machine_type'] + '\n')
+                retry.write(tiers[min(tier + retry_tier_step, largest)]['machine_type'] + '\n')
+        EOF
+    >>>
+
+    runtime {
+        docker: "us.gcr.io/broad-dsde-methods/python-data-slim:1.0"
+        cpu: 1
+        disks: "local-disk 10 HDD"
+        memory: "1 GiB"
+        preemptible: 3
+        maxRetries: 1
+        noAddress: true
+    }
+
+    output {
+        Array[String] machine_types = read_lines("machine_types.txt")
+        # equal to machine_types for a shard that has no larger tier to move to (or when retry_tier_step is 0)
+        Array[String] retry_machine_types = read_lines("retry_machine_types.txt")
+    }
+}
+
 # checkpoint implementation borrowed from https://github.com/broadinstitute/palantir-workflows/blob/main/GlimpseImputationPipeline/Glimpse2Imputation.wdl
 task GLIMPSE2Phase {
     input {
@@ -160,8 +268,12 @@ task GLIMPSE2Phase {
         File genetic_map
         String output_basename
         Int seed = 15052011
-        Int mem_gb = 16
         Int threads = 4
+        String machine_type
+        # return codes Cromwell treats as success; if this includes an OOM code, check success_marker before using outputs
+        Array[Int] allowed_return_codes = [0]
+        # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
+        File? checkpoint_from_previous_attempt
         String? extra_phase_args
 
         String docker
@@ -178,12 +290,14 @@ task GLIMPSE2Phase {
         }
     }
 
-    Int disk_size_gb = 2*ceil(size(input_vcf_or_bcf, "GiB") + size(panel_split_chunk_bin, "GiB") + size(genetic_map, "GiB") + 30)
+    Int disk_size_gb = 2*ceil(size(input_vcf_or_bcf, "GiB") + size(panel_split_chunk_bin, "GiB") + size(genetic_map, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 30)
 
     command <<<
-        set -euxo pipefail
+        set -euo pipefail
 
+        # fetch the access token before turning on command tracing, so that it is not written to the task log
         export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
+        set -x
 
         cmd="/bin/GLIMPSE2_phase \
                 --input-gl ~{input_vcf_or_bcf} \
@@ -194,15 +308,28 @@ task GLIMPSE2Phase {
                 --seed ~{seed} \
                 --checkpoint-file-out checkpoint.bin"
 
+        # Resume from this call's own checkpoint if Cromwell restored one (e.g. after a preemption); otherwise from
+        # the checkpoint handed over by a previous attempt that ran out of memory, if there is one.
         if [ -s "checkpoint.bin" ]; then
             cmd="$cmd --checkpoint-file-in checkpoint.bin"
+        else
+            cmd="$cmd ~{"--checkpoint-file-in " + checkpoint_from_previous_attempt}"
         fi
 
         # Check for read error which corresponds exactly to end of cram/bam block.
         # This currently triggers a warning message from htslib, but doesn't return any error.
         # We need to make sure that stderr is maintained since Cromwell looks for oom strings
         # in stderr
-        eval "$cmd" 2> >(tee glimpse_stderr.log >&2)
+        glimpse_rc=0
+        eval "$cmd" 2> >(tee glimpse_stderr.log >&2) || glimpse_rc=$?
+
+        if [ "$glimpse_rc" -ne 0 ]; then
+            # Expose the latest checkpoint so that a retry on a larger machine can resume from it (see allowed_return_codes).
+            if [ -s "checkpoint.bin" ]; then
+                ln checkpoint.bin checkpoint_for_retry.bin || cp checkpoint.bin checkpoint_for_retry.bin
+            fi
+            exit "$glimpse_rc"
+        fi
 
         if grep -q "EOF marker is absent" glimpse_stderr.log; then
             echo "An input file appears to be truncated. This may be either a truly truncated file which needs to be fixed, or a networking error which can just be retried."
@@ -210,33 +337,42 @@ task GLIMPSE2Phase {
         fi
 
         bcftools index -f ~{output_basename}.bcf
+
+        # written last: its presence tells the workflow that this attempt completed (see allowed_return_codes)
+        touch success_marker.txt
     >>>
 
     output {
-        File phased_bcf = "~{output_basename}.bcf"
-        File phased_bcf_idx = "~{output_basename}.bcf.csi"
+        # optional because an attempt that ends with a tolerated OOM return code produces no (complete) outputs
+        File? phased_bcf = "~{output_basename}.bcf"
+        File? phased_bcf_idx = "~{output_basename}.bcf.csi"
+        File? success_marker = "success_marker.txt"
+        # only present when GLIMPSE exited non-zero after writing a checkpoint
+        File? checkpoint_for_retry = "checkpoint_for_retry.bin"
     }
 
     #########################
     RuntimeAttr default_attr = object {
         cpu_cores:          threads,
-        mem_gb:             mem_gb,
         disk_gb:            disk_size_gb,
         use_ssd:            true,
         preemptible_tries:  30,
+        # retries after a failure that is not a preemption
         max_retries:        3,
         docker:             docker
     }
     RuntimeAttr runtime_attr = select_first([runtime_attr_override, default_attr])
     runtime {
         cpu:                    select_first([runtime_attr.cpu_cores,         default_attr.cpu_cores])
-        memory:                 select_first([runtime_attr.mem_gb,            default_attr.mem_gb]) + " GiB"
         disks: "local-disk " +  select_first([runtime_attr.disk_gb,           default_attr.disk_gb]) + if select_first([runtime_attr.use_ssd, default_attr.use_ssd]) then " SSD" else " HDD"
         preemptible:            select_first([runtime_attr.preemptible_tries, default_attr.preemptible_tries])
         maxRetries:             select_first([runtime_attr.max_retries,       default_attr.max_retries])
         docker:                 select_first([runtime_attr.docker,            default_attr.docker])
         checkpointFile:         "checkpoint.bin"
         noAddress: true
+        # machine_type sets both memory and vCPUs; on GCP it takes precedence over cpu, which is kept for other backends
+        predefinedMachineType: machine_type
+        continueOnReturnCode: allowed_return_codes
     }
 }
 
@@ -368,9 +504,11 @@ task UpdateHeader {
     }
 
     command <<<
-        set -euxo pipefail
+        set -euo pipefail
 
+        # fetch the access token before turning on command tracing, so that it is not written to the task log
         export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
+        set -x
 
         # Set correct reference dictionary
 

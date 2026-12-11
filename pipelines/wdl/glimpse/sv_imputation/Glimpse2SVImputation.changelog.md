@@ -1,3 +1,9 @@
+# 1.2.0
+2026-12-08 (Date of Last Commit)
+
+* Use predefined machine types with WDL-implemented retry for Phase task specified by VM tier input
+* Update `batch_pipeline_version` to 1.1.0 and `multilevel_merge_pipeline_version` to 1.0.7, which stop the GCS access token from being written to task logs
+
 # 1.1.5
 2026-11-23 (Date of Last Commit)
 
