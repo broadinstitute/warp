@@ -436,7 +436,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
 | `run_site_stats` | `true` | new region |
 | `export_aou_only` | `false` | a second Step 4 (about 75% of Step 4's cost); two 52-worker clusters would also exceed the local SSD limit |
 | `master_machine_type`, all steps | unset (WDL defaults: `n1-highmem-32`, `n1-highmem-64` for Step 4) | a 64 GB master is untested as a driver at this size |
-| `time_to_live_minutes`, Steps 1, 2, 4 | `10080` | headroom if the run is slower than estimated |
+| `time_to_live_minutes`, Steps 1 to 4 | `4320` (3 days) | A hard limit on cluster age: Dataproc deletes the cluster then even if the job is running. Estimates are 7 to 12 h per step, so 3 days is ample, and it caps what a hung 52-worker cluster can cost (about $20 an hour) at roughly $1,500. Step 3's WDL default is 7 days |
 | `autoscaling_policy` | `hail-autoscale-w2-s50` | Steps 3 and 4 |
 | `autoscaling_policy_site_stats` | `hail-autoscale-w2-s30` | Steps 1 and 2 |
 
