@@ -376,7 +376,7 @@ help least (follow-up 6).
 
 Not yet run. Everything here is extrapolated from the 5 Mb build (12 Dec 2026). Files are in
 `full_chrX/`: `inputs_full_chrX.json`, `autoscaling_policies.sh`, the WDL the config needs, and
-`scripts/Step4_Densify_Export.py`.
+`scripts/` with the four Hail scripts.
 
 **Changed since the 5 Mb build** (12 Dec 2026, after an external code review; none of these has run)
 
@@ -404,15 +404,25 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
 3. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new method snapshot (md5 `39d3a47bdded494f710fcf85108a59db`). Against
    the WDL that ran at 5 Mb it adds the autoscaling inputs and `--quiet` on cluster deletion; the
    rest is comments.
-4. Create the whole-contig BED, upload the new Step 4 script, and confirm the scripts in the
-   bucket are the current ones:
+4. Create the whole-contig BED and put the scripts where the config expects them. The full run
+   reads its scripts from its own folder, `hail_in_wdl_full_chrX/scripts/`, so the 5 Mb scripts in
+   `hail_in_wdl/scripts_v2/` stay as they ran.
    ```
-   B=gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl
-   printf 'chrX\t0\t156040895\n' | gsutil cp - $B/resources/chrX.full.bed
-   gsutil cp full_chrX/scripts/Step4_Densify_Export.py $B/scripts_v2/Step4_Densify_Export.py
-   for f in Step1_2_Site_Stats Step3_Filter_Rename_Combine Step4_Densify_Export; do gsutil cat $B/scripts_v2/$f.py | md5sum; done
-   # expect 3e1cc5c4..., bafebade..., 6225e238... (Step 4 was 8fa49a27... at 5 Mb)
+   B=gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee
+   printf 'chrX\t0\t156040895\n' | gsutil cp - $B/hail_in_wdl/resources/chrX.full.bed
+   gsutil cp full_chrX/scripts/*.py $B/hail_in_wdl_full_chrX/scripts/
+   for f in Step1_2_Site_Stats Step3_Filter_Rename_Combine Step4_Densify_Export Eval_Callset; do
+     echo "$f $(gsutil cat $B/hail_in_wdl_full_chrX/scripts/$f.py | md5sum)"
+   done
    ```
+   Expected checksums:
+
+   | Script | md5 |
+   |---|---|
+   | `Step1_2_Site_Stats.py` | `3e1cc5c4ece0330c1ab71eb9f4ef8e53` |
+   | `Step3_Filter_Rename_Combine.py` | `bafebaded0cdb9d509c532182432d304` |
+   | `Step4_Densify_Export.py` | `6225e238877cfea57eb7753c8fb05106` (was `8fa49a27...` at 5 Mb) |
+   | `Eval_Callset.py` | `037ad1cd607f4c44fd7ce286f2b5817c` (not run unless `eval_sample_names` is set) |
 5. Autoscaling has never run in this pipeline. Submit the 200 kb region once with the two policy
    inputs set (section 2, same output folder rule: use a new one). A permission or flag problem
    shows at cluster start, within minutes.
