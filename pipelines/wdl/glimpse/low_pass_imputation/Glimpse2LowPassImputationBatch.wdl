@@ -178,6 +178,7 @@ workflow Glimpse2LowPassImputationBatch {
             call Glimpse3Phase as Glimpse3Phase_Try1 {
                 input:
                     reference_chunk = ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index],
+                    ser_helper_file = basename(ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index], ".bin") + ".ser",
                     input_vcf = phase_input_vcf,
                     input_vcf_index = phase_input_vcf_index,
                     impute_reference_only_variants = impute_reference_only_variants,
@@ -210,9 +211,10 @@ workflow Glimpse2LowPassImputationBatch {
             # A tolerated OOM leaves no success marker; rerun on the retry machine, resuming from the first attempt's
             # checkpoint if it wrote one. Only success is accepted here.
             if (!defined(Glimpse3Phase_Try1.success_marker)) {
-                call GlimpsePhase as Glimpse3Phase_Try2 {
+                call Glimpse3Phase as Glimpse3Phase_Try2 {
                     input:
                         reference_chunk = ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index],
+                        ser_helper_file = basename(ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index], ".bin") + ".ser",
                         input_vcf = phase_input_vcf,
                         input_vcf_index = phase_input_vcf_index,
                         impute_reference_only_variants = impute_reference_only_variants,
@@ -794,6 +796,7 @@ task Glimpse3Phase {
         File input_vcf
         File input_vcf_index
         File reference_chunk
+        File ser_helper_file
 
         Boolean impute_reference_only_variants
         Boolean call_indels
@@ -841,6 +844,7 @@ task Glimpse3Phase {
         --output phase_output.bcf \
         --threads ~{cpu} \
         --seed ~{seed} \
+        --mupbwt \
         ~{if impute_reference_only_variants then "--impute-reference-only-variants" else ""} ~{if call_indels then "--call-indels" else ""} \
         ~{"--burnin " + n_burnin} ~{"--main " + n_main} \
         ~{"--ne " + effective_population_size} \
