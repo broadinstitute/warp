@@ -175,6 +175,20 @@ workflow Glimpse2LowPassImputationBatch {
                     allowed_return_codes = if SelectGlimpsePhaseMachineTypes.retry_machine_types[reference_chunk_index] != SelectGlimpsePhaseMachineTypes.machine_types[reference_chunk_index] then glimpse_phase_allowed_return_codes else [0]
             }
 
+            call Glimpse3Phase as Glimpse3Phase_Try1 {
+                input:
+                    reference_chunk = ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index],
+                    input_vcf = phase_input_vcf,
+                    input_vcf_index = phase_input_vcf_index,
+                    impute_reference_only_variants = impute_reference_only_variants,
+                    call_indels = call_indels,
+                    machine_type = SelectGlimpsePhaseMachineTypes.machine_types[reference_chunk_index],
+                    cpu = defined_glimpse_phase_cpu_override,
+                    docker = glimpse_docker,
+                # an OOM is only tolerated if there is a larger machine to rerun on; otherwise it is a real failure
+                    allowed_return_codes = if SelectGlimpsePhaseMachineTypes.retry_machine_types[reference_chunk_index] != SelectGlimpsePhaseMachineTypes.machine_types[reference_chunk_index] then glimpse_phase_allowed_return_codes else [0]
+            }
+
             # A tolerated OOM leaves no success marker; rerun on the retry machine, resuming from the first attempt's
             # checkpoint if it wrote one. Only success is accepted here.
             if (!defined(GlimpsePhase_Try1.success_marker)) {
@@ -193,10 +207,31 @@ workflow Glimpse2LowPassImputationBatch {
                 }
             }
 
+            # A tolerated OOM leaves no success marker; rerun on the retry machine, resuming from the first attempt's
+            # checkpoint if it wrote one. Only success is accepted here.
+            if (!defined(Glimpse3Phase_Try1.success_marker)) {
+                call GlimpsePhase as Glimpse3Phase_Try2 {
+                    input:
+                        reference_chunk = ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index],
+                        input_vcf = phase_input_vcf,
+                        input_vcf_index = phase_input_vcf_index,
+                        impute_reference_only_variants = impute_reference_only_variants,
+                        call_indels = call_indels,
+                        machine_type = SelectGlimpsePhaseMachineTypes.retry_machine_types[reference_chunk_index],
+                        checkpoint_from_previous_attempt = GlimpsePhase_Try1.checkpoint_for_retry,
+                        cpu = defined_glimpse_phase_cpu_override,
+                        docker = glimpse_docker,
+                        allowed_return_codes = [0]
+                }
+            }
+
             # check for existence of success_marker before accepting Try1 output
             # (to avoid truncated or erroneous output from bad attempts that hit an allowed return code)
             File final_phase_vcf = select_first([if defined(GlimpsePhase_Try1.success_marker) then GlimpsePhase_Try1.imputed_vcf else GlimpsePhase_Try2.imputed_vcf])
             File final_phase_vcf_index = select_first([if defined(GlimpsePhase_Try1.success_marker) then GlimpsePhase_Try1.imputed_vcf_index else GlimpsePhase_Try2.imputed_vcf_index])
+
+            File final_phase3_vcf = select_first([if defined(Glimpse3Phase_Try1.success_marker) then Glimpse3Phase_Try1.imputed_vcf else Glimpse3Phase_Try2.imputed_vcf])
+            File final_phase3_vcf_index = select_first([if defined(Glimpse3Phase_Try1.success_marker) then Glimpse3Phase_Try1.imputed_vcf_index else Glimpse3Phase_Try2.imputed_vcf_index])
         }
 
         call GlimpseLigate {
@@ -628,6 +663,10 @@ task GlimpsePhase {
                       }
     }
 
+    meta {
+        volatile: true
+    }
+
     command <<<
         set -euo pipefail
 
@@ -635,7 +674,7 @@ task GlimpsePhase {
         export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
         set -x
 
-        cmd="/bin/GLIMPSE2_phase \
+        cmd="/usr/local/bin/GLIMPSE2_phase \
         --input-gl ~{input_vcf} \
         --reference ~{reference_chunk} \
         --output phase_output.bcf \
@@ -682,10 +721,10 @@ task GlimpsePhase {
     >>>
 
     runtime {
-        docker: docker
+        docker: "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse2:v2.1"
         disks: "local-disk " + disk_size_gb + " SSD"
         cpu: cpu
-        preemptible: preemptible
+        preemptible: 0
         maxRetries: max_retries
         checkpointFile: "checkpoint.bin"
         noAddress: true
@@ -718,20 +757,185 @@ task GlimpseLigate {
         String docker
     }
 
+    meta {
+        volatile: true
+    }
+
     command <<<
         set -xeuo pipefail
 
         NPROC=$(nproc)
         echo "nproc reported ${NPROC} CPUs, using that number as the threads argument for GLIMPSE."
 
-        /bin/GLIMPSE2_ligate --input ~{write_lines(imputed_chunks)} --output ~{output_basename}.imputed.bcf --threads ${NPROC}
+        /usr/local/bin/GLIMPSE2_ligate --input ~{write_lines(imputed_chunks)} --output ~{output_basename}.imputed.bcf --threads ${NPROC}
 
         # GLIMPSE2_ligate creates an index, but it is not compatible with GATK tools so we regenerate it with tabix
         bcftools index -f ~{output_basename}.imputed.bcf
     >>>
 
     runtime {
-        docker: docker
+        docker: "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse2:v2.1"
+        disks: "local-disk " + disk_size_gb + " HDD"
+        memory: mem_gb + " GiB"
+        cpu: cpu
+        preemptible: preemptible
+        maxRetries: max_retries
+        noAddress: true
+    }
+
+    output {
+        File imputed_bcf = "~{output_basename}.imputed.bcf"
+        File imputed_bcf_index = "~{output_basename}.imputed.bcf.csi"
+    }
+}
+
+task Glimpse3Phase {
+    input {
+        File input_vcf
+        File input_vcf_index
+        File reference_chunk
+
+        Boolean impute_reference_only_variants
+        Boolean call_indels
+        Int? n_burnin
+        Int? n_main
+        Int? effective_population_size
+        Int seed = 15052011
+
+        Int cpu = 4 # note that setting cpu > 1 will introduce non-determinism in GLIMPSE Phase due to multi-threading
+        String machine_type
+        # return codes Cromwell treats as success; if this includes an OOM code, check success_marker before using outputs
+        Array[Int] allowed_return_codes = [0]
+        # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
+        File? checkpoint_from_previous_attempt
+        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 10)
+        Int preemptible = 30
+        # retries after a failure that is not a preemption
+        Int max_retries = 3
+        String docker
+    }
+
+    meta {
+        volatile: true
+    }
+
+    parameter_meta {
+        input_vcf: {
+                       localization_optional: true
+                   }
+        input_vcf_index: {
+                             localization_optional: true
+                         }
+    }
+
+    command <<<
+        set -euo pipefail
+
+        # fetch the access token before turning on command tracing, so that it is not written to the task log
+        export GCS_OAUTH_TOKEN=$(/google-cloud-sdk/bin/gcloud auth application-default print-access-token)
+        set -x
+
+        cmd="/app/phase/bin/GLIMPSE2_phase \
+        --input-gl ~{input_vcf} \
+        --reference ~{reference_chunk} \
+        --output phase_output.bcf \
+        --threads ~{cpu} \
+        --seed ~{seed} \
+        ~{if impute_reference_only_variants then "--impute-reference-only-variants" else ""} ~{if call_indels then "--call-indels" else ""} \
+        ~{"--burnin " + n_burnin} ~{"--main " + n_main} \
+        ~{"--ne " + effective_population_size} \
+        --checkpoint-file-out checkpoint.bin"
+
+        # Resume from this call's own checkpoint if Cromwell restored one (e.g. after a preemption); otherwise from
+        # the checkpoint handed over by a previous attempt that ran out of memory, if there is one.
+        if [ -s "checkpoint.bin" ]; then
+        cmd="$cmd --checkpoint-file-in checkpoint.bin"
+        else
+        cmd="$cmd ~{"--checkpoint-file-in " + checkpoint_from_previous_attempt}"
+        fi
+
+
+
+        #check for read error which corresponds exactly to end of cram/bam block.
+        #This currently triggers a warning message from htslib, but doesn't return any error.
+        #We need to make sure that stderr is maintained since cromwell looks for oom strings
+        #in stderr
+
+        glimpse_rc=0
+        eval $cmd 2> >(tee glimpse_stderr.log >&2) || glimpse_rc=$?
+
+        if [ "$glimpse_rc" -ne 0 ]; then
+        # Expose the latest checkpoint so that a retry on a larger machine can resume from it (see allowed_return_codes).
+        if [ -s "checkpoint.bin" ]; then
+        ln checkpoint.bin checkpoint_for_retry.bin || cp checkpoint.bin checkpoint_for_retry.bin
+        fi
+        exit "$glimpse_rc"
+        fi
+
+        if grep -q "EOF marker is absent" glimpse_stderr.log; then
+        echo "An input file appears to be truncated.  This may be either a truly truncated file which needs to be fixed, or a networking error which can just be retried."
+        exit 1
+        fi
+
+        # written last: its presence tells the workflow that this attempt completed (see allowed_return_codes)
+        touch success_marker.txt
+    >>>
+
+    runtime {
+        docker: "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse3:46abb379e2f83ae42210c61899b95f468f99ac9b"
+        disks: "local-disk " + disk_size_gb + " SSD"
+        cpu: cpu
+        preemptible: 0
+        maxRetries: max_retries
+        checkpointFile: "checkpoint.bin"
+        noAddress: true
+        # machine_type sets both memory and vCPUs; on GCP it takes precedence over cpu, which is kept for other backends
+        predefinedMachineType: machine_type
+        continueOnReturnCode: allowed_return_codes
+    }
+
+    output {
+        # optional because an attempt that ends with a tolerated OOM return code produces no (complete) outputs
+        File? imputed_vcf = "phase_output.bcf"
+        File? imputed_vcf_index = "phase_output.bcf.csi"
+        File? success_marker = "success_marker.txt"
+        # only present when GLIMPSE exited non-zero after writing a checkpoint
+        File? checkpoint_for_retry = "checkpoint_for_retry.bin"
+    }
+}
+
+task Glimpse3Ligate {
+    input {
+        Array[File] imputed_chunks
+        Array[File] imputed_chunks_indices
+        String output_basename
+
+        Int mem_gb = 4
+        Int cpu = 2
+        Int disk_size_gb = ceil(3 * size(imputed_chunks, "GiB") + 100)
+        Int preemptible = 0
+        Int max_retries = 3
+        String docker
+    }
+
+    meta {
+        volatile: true
+    }
+
+    command <<<
+        set -xeuo pipefail
+
+        NPROC=$(nproc)
+        echo "nproc reported ${NPROC} CPUs, using that number as the threads argument for GLIMPSE."
+
+        /app/ligate/bin/GLIMPSE2_ligate --input ~{write_lines(imputed_chunks)} --output ~{output_basename}.imputed.bcf --threads ${NPROC}
+
+        # GLIMPSE2_ligate creates an index, but it is not compatible with GATK tools so we regenerate it with tabix
+        bcftools index -f ~{output_basename}.imputed.bcf
+    >>>
+
+    runtime {
+        docker: "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse3:46abb379e2f83ae42210c61899b95f468f99ac9b"
         disks: "local-disk " + disk_size_gb + " HDD"
         memory: mem_gb + " GiB"
         cpu: cpu
