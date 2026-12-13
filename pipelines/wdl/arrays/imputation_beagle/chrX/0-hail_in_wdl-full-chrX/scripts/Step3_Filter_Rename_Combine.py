@@ -48,6 +48,9 @@ parser.add_argument('--output_aou_filtered_vds_url',    required=True, help='GCS
 parser.add_argument('--output_anvil_filtered_vds_url',  required=True, help='GCS url where the filtered, renamed AnVIL VDS is written')
 parser.add_argument('--output_combined_vds_url',        required=True, help='GCS url where the combined AoU-AnVIL VDS is written')
 parser.add_argument('--output_report_url',              required=True, help='GCS url where the report output will be copied')
+parser.add_argument('--reuse_aou_filtered_vds',         action='store_true', help='do not rewrite the filtered AoU VDS if a complete one with the expected number of sites is already at its output path (for restarting after a failed combine)')
+parser.add_argument('--desert_bin_bp',                  type=int, default=10000, help='bin size used to find stretches with no kept site')
+parser.add_argument('--min_desert_bp',                  type=int, default=100000, help='reference rows are dropped from stretches of at least this length with no kept site (0 = keep them)')
 args = parser.parse_args()
 
 # Fields dropped / kept so that both cohorts share one schema (unchanged from the original Step 3)
@@ -167,6 +170,42 @@ CHR_VAR = args.contig
 
 
 # ---------------------------------------------------------------- shared helpers
+def live_spans(spans, occupied_bins, bin_bp, min_desert_bp):
+    """Cut out of each (start, end) span every run of empty bins at least min_desert_bp long.
+
+    spans: inclusive 1-based (start, end) pairs. occupied_bins: set of position // bin_bp
+    values holding at least one kept site. Returns (live, deserts), both lists of inclusive
+    (start, end) pairs. A desert is made of whole bins, clipped to its span, so it never
+    contains a kept site.
+    """
+    live, deserts = [], []
+    for start, end in spans:
+        if min_desert_bp <= 0:
+            live.append((start, end))
+            continue
+        cursor, b, last_bin = start, start // bin_bp, end // bin_bp
+        while b <= last_bin:
+            if b in occupied_bins:
+                b += 1
+                continue
+            run_start = b
+            while b <= last_bin and b not in occupied_bins:
+                b += 1
+            d_start, d_end = max(start, run_start * bin_bp), min(end, b * bin_bp - 1)
+            if d_end - d_start + 1 >= min_desert_bp:
+                deserts.append((d_start, d_end))
+                if d_start > cursor:
+                    live.append((cursor, d_start - 1))
+                cursor = d_end + 1
+        if cursor <= end:
+            live.append((cursor, end))
+    return live, deserts
+
+
+def vds_complete(path):
+    return all(hl.hadoop_exists(f'{path}/{half}/_SUCCESS') for half in ('reference_data', 'variant_data'))
+
+
 def load_intervals(bed_url, contig):
     """BED intervals on one contig, as Python hl.Interval objects sorted by start."""
     bed = hl.import_bed(bed_url, reference_genome='GRCh38')
@@ -307,22 +346,44 @@ if n_keep == 0:
 
 intervals = load_intervals(args.bed_url, CHR_VAR)
 
+# Stretches with no kept site ("deserts"). Reference rows there are needed by nothing
+# downstream: densifying only looks at variant sites, and every variant site is a kept site.
+# They are not harmless either. The combiner takes its partition boundaries from the larger
+# cohort's reference rows alone, so where AoU has no reference data (the chrX centromere,
+# about 58.6 to 62.5 Mb) one partition spans the whole gap and receives every AnVIL row in
+# it: 3.2 million rows in one task on the first full-chrX run, which never finished.
+occupied = set(keep_ht.aggregate(hl.agg.filter(keep_ht.locus.contig == CHR_VAR,
+                                               hl.agg.collect_as_set(keep_ht.locus.position // args.desert_bin_bp))))
+spans = [(iv.start.position + (0 if iv.includes_start else 1), iv.end.position - (0 if iv.includes_end else 1))
+         for iv in intervals]
+live, deserts = live_spans(spans, occupied, args.desert_bin_bp, args.min_desert_bp)
+if not live:
+    sys.exit("No stretch of the intervals holds a kept site; nothing to combine")
+live_intervals = [hl.Interval(hl.Locus(CHR_VAR, a, reference_genome='GRCh38'), hl.Locus(CHR_VAR, b, reference_genome='GRCh38'),
+                              includes_start=True, includes_end=True) for a, b in live]
+print(f"Stretches of >= {args.min_desert_bp} bp with no kept site: {len(deserts)}, {sum(b - a + 1 for a, b in deserts)} bp in all; "
+      f"reference rows are kept in {len(live)} stretch(es)")
+for a, b in sorted(deserts, key=lambda d: d[0] - d[1])[:10]:
+    print(f"  no kept site: {CHR_VAR}:{a}-{b} ({b - a + 1} bp)")
+
 
 def trim_padding(rd):
-    """Remove what the padding before each interval brought in but nothing needs.
+    """Remove reference rows that no kept site needs.
 
-    read_region keeps reference rows that start up to `pad` bp before an interval, for the
-    sake of the few blocks that begin there and reach into it. Every other entry in the
-    padding is blanked, and rows left with no entry are dropped. Leaving them in is not
-    harmless: the combiner partitions by the larger cohort's rows, so a megabase of empty
-    AnVIL padding rows lands in one partition and that single task runs for hours.
+    "Live" stretches are the intervals minus the deserts found above. Outside them, which
+    means in the padding read_region keeps before each interval and in every desert, an
+    entry is kept only if its block reaches the next live stretch, where a kept site may
+    need it; rows left with no entry are dropped. Leaving them in is not harmless: the
+    combiner partitions by the larger cohort's reference rows, so AnVIL rows where AoU has
+    none (a megabase of padding at 200 kb, the centromere on all of chrX) land in one
+    partition and that single task runs for hours.
     """
-    ivs = hl.literal(intervals, hl.tarray(hl.tinterval(hl.tlocus('GRCh38'))))
-    starts = hl.literal(sorted(iv.start.position for iv in intervals))
+    ivs = hl.literal(live_intervals, hl.tarray(hl.tinterval(hl.tlocus('GRCh38'))))
+    starts = hl.literal(sorted(iv.start.position for iv in live_intervals))
     pos = rd.locus.position
     rd = rd.annotate_rows(_inside=ivs.any(lambda iv: iv.contains(rd.locus)),
                           _next_start=hl.min(starts.filter(lambda start: start > pos)))
-    # inside an interval: keep. In the padding: keep only blocks that reach the next interval.
+    # inside a live stretch: keep. Outside: keep only blocks that reach the next live stretch.
     rd = rd.filter_entries(rd._inside | (block_end(rd) >= rd._next_start))
     rd = rd.filter_rows(rd._inside | (hl.agg.count() > 0))
     return rd.drop('_inside', '_next_start')
@@ -349,8 +410,18 @@ def filtered_vds(vds_path, label, drop_var, drop_ref, rename_samples):
     return hl.vds.VariantDataset(rd, vd)
 
 
-filtered_vds(args.input_aou_vds_url, 'AoU', DROP_AOU_VAR, DROP_AOU_REF, rename_samples=False) \
-    .write(args.output_aou_filtered_vds_url, overwrite=True)
+reuse_aou = False
+if args.reuse_aou_filtered_vds:
+    if vds_complete(args.output_aou_filtered_vds_url):
+        n_have = hl.read_matrix_table(f'{args.output_aou_filtered_vds_url}/variant_data').count_rows()
+        reuse_aou = (n_have == n_keep)
+        print(f"Filtered AoU VDS already at {args.output_aou_filtered_vds_url}: {n_have} variant rows, {n_keep} kept sites -> "
+              + ("reusing it" if reuse_aou else "counts differ, writing it again"))
+    else:
+        print(f"No complete filtered AoU VDS at {args.output_aou_filtered_vds_url}; writing it")
+if not reuse_aou:
+    filtered_vds(args.input_aou_vds_url, 'AoU', DROP_AOU_VAR, DROP_AOU_REF, rename_samples=False) \
+        .write(args.output_aou_filtered_vds_url, overwrite=True)
 filtered_vds(args.input_anvil_vds_url, 'AnVIL', DROP_ANVIL_VAR, DROP_ANVIL_REF, rename_samples=True) \
     .write(args.output_anvil_filtered_vds_url, overwrite=True)
 
@@ -358,6 +429,11 @@ filtered_vds(args.input_anvil_vds_url, 'AnVIL', DROP_ANVIL_VAR, DROP_ANVIL_REF, 
 # Same call as the original Step 4. The combiner refuses to run if a finished VDS
 # already exists at the output path, so every filter set needs its own filter_tag
 # (the WDL puts it in the output names).
+if hl.hadoop_exists(args.output_combined_vds_url) and not vds_complete(args.output_combined_vds_url):
+    # Left behind by a combine that did not finish. Nothing can use it, and it may block the write.
+    run_subprocess(f"gcloud storage rm --recursive {args.output_combined_vds_url}",
+                   f"Error removing the unfinished combined VDS at {args.output_combined_vds_url}")
+    print(f"Removed an unfinished combined VDS at {args.output_combined_vds_url}")
 combiner = hl.vds.new_combiner(
     output_path=args.output_combined_vds_url,
     temp_path=temp_dir,

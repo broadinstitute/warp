@@ -33,6 +33,9 @@ version 1.0
 #   have no call rate, GQ or excess-het value and Step 3 drops them regardless. To lower it, first
 #   re-run Step 1 with --dense_min_ac 0 (Step1_2_Site_Stats.py); this WDL does not pass that flag.
 #
+# Restarting Step 3: if its combine fails after the two filtered VDSs are written, resubmit with
+#   run_site_stats = false and reuse_aou_filtered_vds = true. Step 3 removes an unfinished combined VDS itself.
+#
 # Important notes:
 #   - Every step returns its outputs as strings holding fixed bucket paths. A call-cache hit returns
 #     the path without checking what is there. Steps 1 and 2 always write to the same names under
@@ -124,6 +127,11 @@ workflow RunAoUAnvilMergeFilterAndQc {
         # Optional: name of a Dataproc autoscaling policy (created beforehand in gcs_project and region
         #  with `gcloud dataproc autoscaling-policies import`). "" = fixed worker counts, as set per task.
         #  Applies to every Hail step; see RUNBOOK.md, "Autoscaling".
+        # Restarting after Step 3 failed in its combine: true makes Step 3 keep the filtered AoU VDS that
+        #  is already in the output folder (if it is complete and has the expected number of sites)
+        #  instead of writing it again. The AnVIL one is always rewritten.
+        Boolean reuse_aou_filtered_vds = false
+
         String autoscaling_policy = ""
         # Policy for Steps 1 and 2 only. They run at the same time, so their two clusters share the
         #  project's quotas (local SSD per VM family, CPUs) and may need a lower ceiling than Steps 3
@@ -211,6 +219,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     input_aou_stats_ht_url = select_first([Step1.stats_ht, aou_stats_ht]),
                     input_anvil_stats_ht_url = select_first([Step2.stats_ht, anvil_stats_ht]),
                     filter_spec = filter_spec,
+                    reuse_aou_filtered_vds = reuse_aou_filtered_vds,
                     tag_part = tag_part,
                     contig = contig,
                     bed_url = bed_url,
@@ -450,7 +459,35 @@ task Step1 {
                     f = os.popen(submit_cmd)
                     f.read()
                     if (f.close() != None):
-                        raise Exception("Failed to submit cluster job sucessfully")
+                        # A failed submit command does not always mean a failed job: the gcloud client that
+                        # streams the job's output can die while the job runs on (seen: a 503 from this VM's
+                        # metadata server, hours into Step 3). Ask Dataproc what became of the job, and if it
+                        # is still running, wait for it instead of deleting the cluster under it.
+                        import subprocess
+                        import time
+                        misses = 0
+                        while True:
+                            q = subprocess.run(["gcloud", "dataproc", "jobs", "list", "--cluster", cluster_name,
+                                                "--project", "~{gcs_project}", "--region", "~{region}", "--account", account,
+                                                "--format", "value(reference.jobId,status.state)"],
+                                               capture_output=True, text=True)
+                            jobs = [line.split() for line in q.stdout.splitlines() if len(line.split()) == 2]
+                            if q.returncode == 0 and len(jobs) == 0:
+                                raise Exception("Failed to submit cluster job sucessfully")
+                            if q.returncode != 0 or len(jobs) != 1:
+                                misses += 1
+                                if misses > 30:
+                                    raise Exception("Could not find out the state of the cluster job: " + q.stderr[-500:])
+                            else:
+                                misses = 0
+                                job_id, state = jobs[0]
+                                if state == "DONE":
+                                    print(f"Job {job_id} finished after the submit command lost contact with it")
+                                    break
+                                if state in ("ERROR", "CANCELLED", "ATTEMPT_FAILURE"):
+                                    raise Exception(f"Cluster job {job_id} ended in state {state}")
+                                print(f"Submit command exited but job {job_id} is {state}; waiting for it")
+                            time.sleep(60)
                     ###########
 
                     break
@@ -616,7 +653,35 @@ task Step2 {
                     f = os.popen(submit_cmd)
                     f.read()
                     if (f.close() != None):
-                        raise Exception("Failed to submit cluster job sucessfully")
+                        # A failed submit command does not always mean a failed job: the gcloud client that
+                        # streams the job's output can die while the job runs on (seen: a 503 from this VM's
+                        # metadata server, hours into Step 3). Ask Dataproc what became of the job, and if it
+                        # is still running, wait for it instead of deleting the cluster under it.
+                        import subprocess
+                        import time
+                        misses = 0
+                        while True:
+                            q = subprocess.run(["gcloud", "dataproc", "jobs", "list", "--cluster", cluster_name,
+                                                "--project", "~{gcs_project}", "--region", "~{region}", "--account", account,
+                                                "--format", "value(reference.jobId,status.state)"],
+                                               capture_output=True, text=True)
+                            jobs = [line.split() for line in q.stdout.splitlines() if len(line.split()) == 2]
+                            if q.returncode == 0 and len(jobs) == 0:
+                                raise Exception("Failed to submit cluster job sucessfully")
+                            if q.returncode != 0 or len(jobs) != 1:
+                                misses += 1
+                                if misses > 30:
+                                    raise Exception("Could not find out the state of the cluster job: " + q.stderr[-500:])
+                            else:
+                                misses = 0
+                                job_id, state = jobs[0]
+                                if state == "DONE":
+                                    print(f"Job {job_id} finished after the submit command lost contact with it")
+                                    break
+                                if state in ("ERROR", "CANCELLED", "ATTEMPT_FAILURE"):
+                                    raise Exception(f"Cluster job {job_id} ended in state {state}")
+                                print(f"Submit command exited but job {job_id} is {state}; waiting for it")
+                            time.sleep(60)
                     ###########
 
                     break
@@ -662,6 +727,7 @@ task Step3 {
 
         # Filter thresholds ("none" = the defaults); see the notes at the top of this file
         String filter_spec
+        Boolean reuse_aou_filtered_vds = false
         # "" or "<filter_tag>.", inserted into the output names
         String tag_part
         String output_bucket
@@ -791,6 +857,7 @@ task Step3 {
                     --output_report_url ~{output_report_url} \
                     --bed_url ~{bed_url} \
                     --ref_pad_bp ~{ref_pad_bp} \
+                    ~{if reuse_aou_filtered_vds then "--reuse_aou_filtered_vds" else ""} \
                     --contig ~{contig} \
                     --executor_memory ~{executor_memory} \
                     --executor_cores ~{executor_cores} \
@@ -800,7 +867,35 @@ task Step3 {
                     f = os.popen(submit_cmd)
                     f.read()
                     if (f.close() != None):
-                        raise Exception("Failed to submit cluster job sucessfully")
+                        # A failed submit command does not always mean a failed job: the gcloud client that
+                        # streams the job's output can die while the job runs on (seen: a 503 from this VM's
+                        # metadata server, hours into Step 3). Ask Dataproc what became of the job, and if it
+                        # is still running, wait for it instead of deleting the cluster under it.
+                        import subprocess
+                        import time
+                        misses = 0
+                        while True:
+                            q = subprocess.run(["gcloud", "dataproc", "jobs", "list", "--cluster", cluster_name,
+                                                "--project", "~{gcs_project}", "--region", "~{region}", "--account", account,
+                                                "--format", "value(reference.jobId,status.state)"],
+                                               capture_output=True, text=True)
+                            jobs = [line.split() for line in q.stdout.splitlines() if len(line.split()) == 2]
+                            if q.returncode == 0 and len(jobs) == 0:
+                                raise Exception("Failed to submit cluster job sucessfully")
+                            if q.returncode != 0 or len(jobs) != 1:
+                                misses += 1
+                                if misses > 30:
+                                    raise Exception("Could not find out the state of the cluster job: " + q.stderr[-500:])
+                            else:
+                                misses = 0
+                                job_id, state = jobs[0]
+                                if state == "DONE":
+                                    print(f"Job {job_id} finished after the submit command lost contact with it")
+                                    break
+                                if state in ("ERROR", "CANCELLED", "ATTEMPT_FAILURE"):
+                                    raise Exception(f"Cluster job {job_id} ended in state {state}")
+                                print(f"Submit command exited but job {job_id} is {state}; waiting for it")
+                            time.sleep(60)
                     ###########
 
                     break
@@ -976,7 +1071,35 @@ task Step4 {
                     f = os.popen(submit_cmd)
                     f.read()
                     if (f.close() != None):
-                        raise Exception("Failed to submit cluster job sucessfully")
+                        # A failed submit command does not always mean a failed job: the gcloud client that
+                        # streams the job's output can die while the job runs on (seen: a 503 from this VM's
+                        # metadata server, hours into Step 3). Ask Dataproc what became of the job, and if it
+                        # is still running, wait for it instead of deleting the cluster under it.
+                        import subprocess
+                        import time
+                        misses = 0
+                        while True:
+                            q = subprocess.run(["gcloud", "dataproc", "jobs", "list", "--cluster", cluster_name,
+                                                "--project", "~{gcs_project}", "--region", "~{region}", "--account", account,
+                                                "--format", "value(reference.jobId,status.state)"],
+                                               capture_output=True, text=True)
+                            jobs = [line.split() for line in q.stdout.splitlines() if len(line.split()) == 2]
+                            if q.returncode == 0 and len(jobs) == 0:
+                                raise Exception("Failed to submit cluster job sucessfully")
+                            if q.returncode != 0 or len(jobs) != 1:
+                                misses += 1
+                                if misses > 30:
+                                    raise Exception("Could not find out the state of the cluster job: " + q.stderr[-500:])
+                            else:
+                                misses = 0
+                                job_id, state = jobs[0]
+                                if state == "DONE":
+                                    print(f"Job {job_id} finished after the submit command lost contact with it")
+                                    break
+                                if state in ("ERROR", "CANCELLED", "ATTEMPT_FAILURE"):
+                                    raise Exception(f"Cluster job {job_id} ended in state {state}")
+                                print(f"Submit command exited but job {job_id} is {state}; waiting for it")
+                            time.sleep(60)
                     ###########
 
                     break
@@ -1140,7 +1263,35 @@ task EvalCallset {
                     f = os.popen(submit_cmd)
                     f.read()
                     if (f.close() != None):
-                        raise Exception("Failed to submit cluster job sucessfully")
+                        # A failed submit command does not always mean a failed job: the gcloud client that
+                        # streams the job's output can die while the job runs on (seen: a 503 from this VM's
+                        # metadata server, hours into Step 3). Ask Dataproc what became of the job, and if it
+                        # is still running, wait for it instead of deleting the cluster under it.
+                        import subprocess
+                        import time
+                        misses = 0
+                        while True:
+                            q = subprocess.run(["gcloud", "dataproc", "jobs", "list", "--cluster", cluster_name,
+                                                "--project", "~{gcs_project}", "--region", "~{region}", "--account", account,
+                                                "--format", "value(reference.jobId,status.state)"],
+                                               capture_output=True, text=True)
+                            jobs = [line.split() for line in q.stdout.splitlines() if len(line.split()) == 2]
+                            if q.returncode == 0 and len(jobs) == 0:
+                                raise Exception("Failed to submit cluster job sucessfully")
+                            if q.returncode != 0 or len(jobs) != 1:
+                                misses += 1
+                                if misses > 30:
+                                    raise Exception("Could not find out the state of the cluster job: " + q.stderr[-500:])
+                            else:
+                                misses = 0
+                                job_id, state = jobs[0]
+                                if state == "DONE":
+                                    print(f"Job {job_id} finished after the submit command lost contact with it")
+                                    break
+                                if state in ("ERROR", "CANCELLED", "ATTEMPT_FAILURE"):
+                                    raise Exception(f"Cluster job {job_id} ended in state {state}")
+                                print(f"Submit command exited but job {job_id} is {state}; waiting for it")
+                            time.sleep(60)
                     ###########
 
                     break

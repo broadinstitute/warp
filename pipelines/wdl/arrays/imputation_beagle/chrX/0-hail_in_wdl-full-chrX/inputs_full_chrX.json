@@ -83,6 +83,7 @@
   "RunAoUAnvilMergeFilterAndQc.ref_fasta": "gs://fc-secure-070f3cd7-c0bc-4125-90e4-7962a696cc72/reference_files/Homo_sapiens_assembly38.fasta",
   "RunAoUAnvilMergeFilterAndQc.ref_fasta_index": "gs://fc-secure-070f3cd7-c0bc-4125-90e4-7962a696cc72/reference_files/Homo_sapiens_assembly38.fasta.fai",
   "RunAoUAnvilMergeFilterAndQc.region": "${}",
+  "RunAoUAnvilMergeFilterAndQc.reuse_aou_filtered_vds": "${false}",
   "RunAoUAnvilMergeFilterAndQc.run_panel": "${true}",
   "RunAoUAnvilMergeFilterAndQc.run_site_stats": "${true}",
   "RunAoUAnvilMergeFilterAndQc.submission_script_eval_callset": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts/Eval_Callset.py",

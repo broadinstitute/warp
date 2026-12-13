@@ -374,7 +374,55 @@ help least (follow-up 6).
 
 ## 9. Running all of chrX
 
-Not yet run. Everything here is extrapolated from the 5 Mb build (12 Dec 2026). Files are in
+**Status, 13 Dec 2026.** First submission (12 Dec): Steps 1 and 2 finished; Step 3 wrote both
+filtered VDSs and then stalled in the combiner; Step 4 has not run. Restart with
+`full_chrX/inputs_full_chrX.restart_step3.json` (see "Restarting after the first run" below).
+
+| Step | Estimate | First run |
+|---|---|---|
+| Step 1 | 7 to 8 h | about 5.5 h; 56,421,723 AoU sites, 7,068 partitions |
+| Step 2 | 4 to 5 h | under 5.5 h; 81,967,694 AnVIL sites, 10,030 partitions |
+| Step 3, filtered VDSs | | 1 h 16 min; 29,571,422 kept sites |
+| Step 3, combine | | 6,294 of 6,295 partitions in 1.5 h, then one partition ran 3.5 h without finishing |
+
+What went wrong: the combiner takes its partition boundaries from the larger cohort's reference
+rows alone (it checkpointed AoU's 151,045,202 reference rows to compute them). AoU has no
+reference data across the centromere, about chrX:58.6 to 62.5 Mb, and AnVIL has about 3.2 million
+reference rows there, so one partition received all of them. The job was ended by an unrelated
+crash of the `gcloud` client on the launcher VM (a 503 from the VM's metadata server), which made
+the task delete its cluster. The same imbalance caused the 200 kb stall; the earlier fix only
+covered the padding before a region.
+
+Fixes, none of which has run yet:
+
+| File | Change |
+|---|---|
+| `Step3_Filter_Rename_Combine.py` | Reference rows are dropped from every stretch of at least 100 kb with no kept site (found in 10 kb bins from the keep list), except blocks that reach the next kept stretch. No variant site is there, so the panel is unchanged. Applies to both cohorts |
+| `Step3_Filter_Rename_Combine.py` | `--reuse_aou_filtered_vds`: keeps a complete filtered AoU VDS whose site count matches the keep list. An unfinished combined VDS is removed before combining |
+| WDL | new input `reuse_aou_filtered_vds` (default `false`) |
+| WDL | all five Hail tasks: if the submit command exits while the Dataproc job is still running, the task waits for the job instead of deleting the cluster |
+
+**Restarting after the first run**
+
+1. Upload the new Step 3 script and check it (md5 `d1ef54ad66704170c40c257fd612bc76`):
+   ```
+   B=gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts
+   gsutil cp full_chrX/scripts/Step3_Filter_Rename_Combine.py $B/
+   gsutil cat $B/Step3_Filter_Rename_Combine.py | md5sum
+   ```
+2. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new snapshot (md5 `2bd81b97fecfc77886bbcf995bf9a010`).
+3. Submit with `full_chrX/inputs_full_chrX.restart_step3.json`. It differs from the first
+   submission in two inputs: `run_site_stats = false` and `reuse_aou_filtered_vds = true`.
+4. In the Step 3 `stderr`, within about 15 minutes, expect:
+   `Stretches of >= 100000 bp with no kept site: N, ... bp in all` with the centromere
+   (`chrX:58...-62...`, about 3.9 Mb) listed first, and
+   `Filtered AoU VDS already at ...: 29571422 variant rows, 29571422 kept sites -> reusing it`.
+   If either is missing or different, abort and look before the cluster scales up.
+5. Expected: AnVIL filtered VDS about 30 min, combine about 1.5 h with no long last task, then
+   Step 4 (estimate 10.5 to 12 h; 6,295 partitions expected).
+
+Everything below describes a submission from scratch; the estimates are those made on 12 Dec from
+the 5 Mb build. Files are in
 `full_chrX/`: `inputs_full_chrX.json`, `autoscaling_policies.sh`, the WDL the config needs, and
 `scripts/` with the four Hail scripts.
 
@@ -401,7 +449,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
    limit while Steps 1 and 2 run together). Nothing else that uses N2D local SSD should be running.
 2. Create the two autoscaling policies, once: `bash full_chrX/autoscaling_policies.sh`
    (`hail-autoscale-w2-s30` for Steps 1 and 2, `hail-autoscale-w2-s50` for Steps 3 and 4).
-3. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new method snapshot (md5 `39d3a47bdded494f710fcf85108a59db`). Against
+3. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new method snapshot (md5 `2bd81b97fecfc77886bbcf995bf9a010`). Against
    the WDL that ran at 5 Mb it adds the autoscaling inputs and `--quiet` on cluster deletion; the
    rest is comments.
 4. Create the whole-contig BED and put the scripts where the config expects them. The full run
@@ -420,7 +468,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
    | Script | md5 |
    |---|---|
    | `Step1_2_Site_Stats.py` | `3e1cc5c4ece0330c1ab71eb9f4ef8e53` |
-   | `Step3_Filter_Rename_Combine.py` | `bafebaded0cdb9d509c532182432d304` |
+   | `Step3_Filter_Rename_Combine.py` | `d1ef54ad66704170c40c257fd612bc76` (was `bafebade...` on the first run) |
    | `Step4_Densify_Export.py` | `6225e238877cfea57eb7753c8fb05106` (was `8fa49a27...` at 5 Mb) |
    | `Eval_Callset.py` | `037ad1cd607f4c44fd7ce286f2b5817c` (not run unless `eval_sample_names` is set) |
 5. Autoscaling has never run in this pipeline. Submit the 200 kb region once with the two policy
@@ -535,7 +583,7 @@ autoscaling policies, or this Hail version's `hailctl` rejecting the flag.
 | Step 3 exits with "unknown filter ..." | typo in `filter_spec`; it is checked before the cluster does any work |
 | Step 3 fails in the combiner saying the output exists | this `filter_tag` was already used in `<OUT>`; pick a new one |
 | Step 3 exits with "No site passes the filters" | a threshold is too strict, or `aou.min_ac` was switched off (sites below `dense_min_ac` then have no dense statistics) |
-| One task of a Step 3 stage runs for hours while the rest finished | empty reference padding rows reached the combiner; make sure the Step 3 script is the one with `trim_padding` |
+| One task of a Step 3 stage runs for hours while the rest finished | one cohort has reference rows where the other has none, and the combiner put them all in one partition. Fixed for padding (200 kb) and for stretches with no kept site (centromere, full chrX); make sure the Step 3 script is the current one. To find a new case, count reference rows per megabase in the two filtered VDSs |
 | Cluster creation fails with "Quota 'LOCAL_SSD_TOTAL_GB_PER_VM_FAMILY' exceeded" | something else holds the local SSD quota: usually a `VcfdistEvaluation` run whose subset tasks use `LOCAL` disks, or clusters left behind by an aborted run (`gcloud dataproc clusters list`); each cluster here needs 3,750 GB and three start at once |
 | Executors never start, job hangs at 0 tasks | `executor_memory` does not fit `worker_machine_type` |
 | A rerun finishes instantly with stale outputs | call caching returned old path strings; turn caching off for that submission |
