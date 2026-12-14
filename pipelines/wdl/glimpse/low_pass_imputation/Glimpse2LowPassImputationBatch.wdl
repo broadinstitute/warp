@@ -178,7 +178,7 @@ workflow Glimpse2LowPassImputationBatch {
             call Glimpse3Phase as Glimpse3Phase_Try1 {
                 input:
                     reference_chunk = ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index],
-                    ser_helper_file = basename(ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index], ".bin") + ".ser",
+                    ser_helper_file = "gs://fc-secure-a64b4a9a-eae4-4767-b95f-8ab54b8f31e7/reference_panels/aou_anvil/v1_left_aligned/" + basename(ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index], ".bin") + ".ser",
                     input_vcf = phase_input_vcf,
                     input_vcf_index = phase_input_vcf_index,
                     impute_reference_only_variants = impute_reference_only_variants,
@@ -214,7 +214,7 @@ workflow Glimpse2LowPassImputationBatch {
                 call Glimpse3Phase as Glimpse3Phase_Try2 {
                     input:
                         reference_chunk = ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index],
-                        ser_helper_file = basename(ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index], ".bin") + ".ser",
+                        ser_helper_file = "gs://fc-secure-a64b4a9a-eae4-4767-b95f-8ab54b8f31e7/reference_panels/aou_anvil/v1_left_aligned/" + basename(ComputeShardsAndMemoryPerShard.reference_chunk_file_paths[reference_chunk_index], ".bin") + ".ser",
                         input_vcf = phase_input_vcf,
                         input_vcf_index = phase_input_vcf_index,
                         impute_reference_only_variants = impute_reference_only_variants,
