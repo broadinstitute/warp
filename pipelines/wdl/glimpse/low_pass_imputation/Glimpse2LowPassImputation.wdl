@@ -5,7 +5,7 @@ import "../../../../tasks/wdl/Glimpse2LowPassImputationTasks.wdl" as Glimpse2Low
 import "./LowPassMultilevelHierarchicallyPasteVcfsStreaming.wdl" as MultilevelMerge
 
 workflow Glimpse2LowPassImputation {
-    String pipeline_version = "5.0.2"
+    String pipeline_version = "5.0.3"
     String batch_pipeline_version = "2.1.0"
     String multilevel_merge_pipeline_version = "1.0.1"
     String quota_consumed_version = "1.0.2"
@@ -128,6 +128,10 @@ workflow Glimpse2LowPassImputation {
         Array[File] batch_bcf_indices_for_contig = transpose(RunBatch.imputed_contig_ligated_bcf_indices)[contig_idx]
         Array[File] batch_text_headers_for_contig = transpose(RunBatch.updated_headers)[contig_idx]
 
+        Array[File] glimpse3_batch_bcfs_for_contig = transpose(RunBatch.glimpse3_imputed_contig_ligated_bcfs)[contig_idx]
+        Array[File] glimpse3_batch_bcf_indices_for_contig = transpose(RunBatch.glimpse3_imputed_contig_ligated_bcf_indices)[contig_idx]
+        Array[File] glimpse3_batch_text_headers_for_contig = transpose(RunBatch.glimpse3_updated_headers)[contig_idx]
+
         # For multiple batches: extract annotations, paste sample columns together, then recompute AF/INFO as weighted averages and apply filters.
         if (multiple_batches) {
             call Glimpse2LowPassImputationTasks.CreateContigRegions {
@@ -198,24 +202,24 @@ workflow Glimpse2LowPassImputation {
                     output_basename = output_basename + "." + contigs[contig_idx] + ".imputed",
                     updated_header = batch_text_headers_for_contig[0]
             }
+
+            call Glimpse2LowPassImputationTasks.FilterInfoAndCensorRafAndFinalizeVcf as Glimpse3FilterInfoAndCensorRafAndFinalizeVcf {
+                input:
+                    bcf = glimpse3_batch_bcfs_for_contig[0],
+                    info_filter_threshold = info_filter_for_inclusion,
+                    raf_censoring_threshold = raf_censoring_threshold,
+                    output_basename = output_basename + "." + contigs[contig_idx] + ".imputed.glimpse3",
+                    updated_header = glimpse3_batch_text_headers_for_contig[0]
+            }
         }
 
         File finalized_contig_vcf = select_first([ConcatAndFinalizeMultiBatch.concatenated_vcf, FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf])
         File finalized_contig_vcf_idx = select_first([ConcatAndFinalizeMultiBatch.concatenated_vcf_idx, FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf_idx])
         File finalized_contig_vcf_md5sum = select_first([ConcatAndFinalizeMultiBatch.concatenated_vcf_md5sum, FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf_md5sum])
-    }
 
-    call Glimpse2LowPassImputationTasks.GatherVcfsNoIndex as GatherContigVcfsForQcMetrics {
-        input:
-            input_vcfs = finalized_contig_vcf,
-            output_vcf_basename = output_basename + ".allchr.imputed",
-            gatk_docker = gatk_docker
-    }
-
-    call Glimpse2LowPassImputationTasks.CollectQCMetrics {
-        input:
-            imputed_vcf = GatherContigVcfsForQcMetrics.output_vcf,
-            output_basename = output_basename
+        File glimpse3_finalized_contig_vcf = select_first([Glimpse3FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf])
+        File glimpse3_finalized_contig_vcf_idx = select_first([Glimpse3FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf_idx])
+        File glimpse3_finalized_contig_vcf_md5sum = select_first([Glimpse3FilterInfoAndCensorRafAndFinalizeVcf.filtered_vcf_md5sum])
     }
 
     output {
@@ -223,6 +227,8 @@ workflow Glimpse2LowPassImputation {
         Array[File] imputed_vcf_indexes = finalized_contig_vcf_idx
         Array[File] imputed_vcf_md5sums = finalized_contig_vcf_md5sum
 
-        File qc_metrics = CollectQCMetrics.qc_metrics
+        Array[File] glimpse3_imputed_vcfs = glimpse3_finalized_contig_vcf
+        Array[File] glimpse3_imputed_vcf_indexes = glimpse3_finalized_contig_vcf_idx
+        Array[File] glimpse3_imputed_vcf_md5sums = glimpse3_finalized_contig_vcf_md5sum
     }
 }

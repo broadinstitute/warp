@@ -244,9 +244,26 @@ workflow Glimpse2LowPassImputationBatch {
                 docker = glimpse_docker
         }
 
+        call Glimpse3Ligate {
+            input:
+                imputed_chunks = final_phase3_vcf,
+                imputed_chunks_indices = final_phase3_vcf_index,
+                output_basename = output_basename,
+                docker = glimpse_docker
+        }
+
         call Glimpse2LowPassImputationTasks.UpdateHeader {
             input:
                 bcf = GlimpseLigate.imputed_bcf,
+                ref_dict = ref_dict,
+                pipeline_header_line = pipeline_header_line,
+                output_basename = output_basename + "." + contigs[contig_index] + ".imputed",
+                docker = glimpse_docker
+        }
+
+        call Glimpse2LowPassImputationTasks.UpdateHeader as Glimpse3UpdateHeader {
+            input:
+                bcf = Glimpse3Ligate.imputed_bcf,
                 ref_dict = ref_dict,
                 pipeline_header_line = pipeline_header_line,
                 output_basename = output_basename + "." + contigs[contig_index] + ".imputed",
@@ -258,6 +275,10 @@ workflow Glimpse2LowPassImputationBatch {
         Array[File] imputed_contig_ligated_bcfs = UpdateHeader.output_bcf
         Array[File] imputed_contig_ligated_bcf_indices = UpdateHeader.output_bcf_idx
         Array[File] updated_headers = UpdateHeader.updated_header
+
+        Array[File] glimpse3_imputed_contig_ligated_bcfs = Glimpse3UpdateHeader.output_bcf
+        Array[File] glimpse3_imputed_contig_ligated_bcf_indices = Glimpse3UpdateHeader.output_bcf_idx
+        Array[File] glimpse3_updated_headers = Glimpse3UpdateHeader.updated_header
         Int total_samples = SplitCramManifestIntoBatchesOfStrings.total_samples
     }
 }
