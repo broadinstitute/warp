@@ -1,6 +1,8 @@
 # AoU + AnVIL chrX panel: running everything end to end
 
-Status (30 November 2026): the 5 Mb region (chrX:1-5,000,000) has been run end to end with the
+Status (13 December 2026): the full-chrX AoU+AnVIL VCF has been built with the final filters
+(section 9); it is not yet phased. The sharded `BeaglePhasing.wdl`, with ligation and optional
+Reshape, is ready to run and has its own runbook, `beagle/RUNBOOK_PHASING.md` (section 6). The rest of this block describes the 5 Mb test (30 November 2026): the 5 Mb region (chrX:1-5,000,000) has been run end to end with the
 final filters, for an AoU+AnVIL panel and an AoU-only panel, and both have been phased and evaluated.
 
 | Piece | Status |
@@ -12,7 +14,7 @@ final filters, for an AoU+AnVIL panel and an AoU-only panel, and both have been 
 | `filter_sweep.py`, including `--earlier-runs` | run on 5 Mb; predictions matched the phased panels |
 | `check_multiallelic_excess_het.py` | run on 5 Mb |
 | `check_nonpar_representation.py`, `infer_sex_from_vds.py` | run on both cohorts (representation check: AoU only) |
-| WDL | runs in Terra; the `autoscaling_policy` input has not been tried; not validated with `womtool` |
+| WDL | runs in Terra, including autoscaling (full chrX, 12-13 Dec); not validated with `womtool` |
 
 Final filter spec: `both.excess_het_f=-0.3,anvil.nonpar.min_avsad=6` (tag `ehf03-anvildp6`).
 
@@ -318,7 +320,14 @@ not masked.
 
 ## 6. Phase D: phase with Beagle
 
-Run `BeaglePhasing.wdl` unchanged:
+For the 5 Mb panels `BeaglePhasing.wdl` was run unchanged, as below. For full chrX use the sharded
+workflow in `beagle/` and its own runbook, `beagle/RUNBOOK_PHASING.md`: it cuts each region into
+shards of at most `shard_markers` markers that overlap by 2 cM, runs Beagle on each shard in its
+own VM, ligates the shards (matches each sample's haplotype order across the overlaps), and can run
+Reshape and build a second, reshaped panel. Its task commands were tested locally on simulated
+data; the workflow has not run in Cromwell. A 5 Mb smoke test comes first.
+
+Inputs for the unsharded run:
 
 | Input | Value |
 |---|---|
@@ -385,18 +394,26 @@ no Step 4 report: the Step 4 job was cancelled while Hail was writing the tabix 
 | Step 1 | 7 to 8 h | about 5.5 h; 56,421,723 AoU sites, 7,068 partitions | $69.67 |
 | Step 2 | 4 to 5 h | under 5.5 h; 81,967,694 AnVIL sites, 10,030 partitions | $44.48 |
 | Step 3, first attempt | 4.5 to 5 h | filtered VDSs in 1 h 16 min (29,571,422 kept sites), combine 6,294 of 6,295 partitions in 1.5 h, then one partition ran 3.5 h without finishing | $71.65 |
-| Step 3, restart | | 2.9 h, combine finished normally | not yet billed, about $45 |
-| Step 4 | 10.5 to 12 h | densify and export 4.6 h (two passes over 6,295 partitions), merge of the parts 1 h 27 min, then cancelled 2.3 h into indexing | not yet billed, about $110 |
+| Step 3, restart | | 2.9 h, combine finished normally | not yet itemised |
+| Step 4 | 10.5 to 12 h | densify and export 4.6 h (two passes over 6,295 partitions), merge of the parts 1 h 27 min, then cancelled 2.3 h into indexing | not yet itemised |
 
-Total compute about $340, against an estimate of $500 to $570. The billing export lags by
-several hours; rerun the per-cluster query for final figures.
+Billing Reports, project compute by day (as of 13 Dec, 11 pm ET): 12 Dec $189, which covers
+Steps 1, 2 and the first Step 3 attempt ($186 by cluster); 13 Dec $169 so far, which covers the
+Step 3 restart and Step 4 and may include other compute in the project. Total about $350 to $360,
+against an estimate of $500 to $570. About $35 of it was avoidable (the stalled combiner hours and
+the cancelled index scan). The billing export lags by several hours; rerun the per-cluster query
+with the window extended to 14 Dec 08:00 UTC for the last two rows.
 
 **The index.** With `tabix=True`, Hail writes the index after the merge by scanning the finished
 VCF on the driver in one thread: 50 minutes for the 13 GB 5 Mb panel (41% of that Step 4), and
 heading for 13 to 22 hours here at about $5.50 an hour. Nothing in the current Beagle workflow
-uses it. Step 4 now writes no index unless `write_tabix_index = true`. To index a VCF, run
-`full_chrX/IndexVcf.wdl` (the `IndexVcf` task from `BeaglePhasing.wdl`, 31 threads); the only
-measured rate is 100 minutes for a 12 GB panel on 7 threads, so expect 7 to 30 hours for this file.
+uses it. Step 4 now writes no index unless `write_tabix_index = true`.
+
+Indexing this file separately is not worth doing either. Indexing these very wide VCFs takes about
+3.1 ms per record whatever the thread count (`tabix`, 1 thread, chr1: 48 h for 53.7 million
+records; `bcftools index --threads 7`, 5 Mb panel: 54 min for 1.03 million), so the 29.6 million
+records here would take about 26 hours, and more threads would not help. `BeaglePhasing.wdl` finds
+its regions by binary search and needs no index.
 
 **Step 3 stall and restart (first attempt).** The restart used
 `full_chrX/inputs_full_chrX.restart_step3.json` (see "Restarting after the first run" below).
@@ -408,6 +425,11 @@ reference rows there, so one partition received all of them. The job was ended b
 crash of the `gcloud` client on the launcher VM (a 503 from the VM's metadata server), which made
 the task delete its cluster. The same imbalance caused the 200 kb stall; the earlier fix only
 covered the padding before a region.
+
+Two notes. The stuck partition would probably have finished: at the rate of the others it needed
+roughly 12 hours, and autoscaling had shrunk the cluster to 7 VMs while it ran. And the original
+workflow's combiner (`Step4`) took about a day per autosome (reported; logs not kept), which fits
+the same long last partition at each centromere, so the autosomes should gain from the same fix.
 
 Fixes (all ran in the restart on 13 Dec, except the wait-for-job change, whose failure path was not triggered):
 
@@ -435,8 +457,8 @@ Fixes (all ran in the restart on 13 Dec, except the wait-for-job change, whose f
    (`chrX:58...-62...`, about 3.9 Mb) listed first, and
    `Filtered AoU VDS already at ...: 29571422 variant rows, 29571422 kept sites -> reusing it`.
    If either is missing or different, abort and look before the cluster scales up.
-5. Expected: AnVIL filtered VDS about 30 min, combine about 1.5 h with no long last task, then
-   Step 4 (estimate 10.5 to 12 h; 6,295 partitions expected).
+5. Expected (and observed on 13 Dec): AnVIL filtered VDS about 30 min, combine with no long last
+   task, 2.9 h in all; then Step 4, about 6 h to the end of the merge with the index off.
 
 Everything below describes a submission from scratch; the estimates are those made on 12 Dec from
 the 5 Mb build. Files are in
@@ -499,7 +521,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
 | `bed_url` | `.../resources/chrX.full.bed` | whole contig |
 | `output_bucket_path` | `.../outputs/full_chrX` | the statistics have fixed names; a shared folder would overwrite the 5 Mb tables |
 | `run_site_stats` | `true` | new region |
-| `write_tabix_index` | `false` | Hail's index is a single-threaded scan of the merged VCF; index with `IndexVcf.wdl` instead |
+| `write_tabix_index` | `false` | Hail's index is a single-threaded scan of the merged VCF, about a day at this size; nothing downstream needs it |
 | `export_aou_only` | `false` | a second Step 4 (about 75% of Step 4's cost); two 52-worker clusters would also exceed the local SSD limit |
 | `master_machine_type`, all steps | unset (WDL defaults: `n1-highmem-32`, `n1-highmem-64` for Step 4) | a 64 GB master is untested as a driver at this size |
 | `time_to_live_minutes`, Steps 1 to 4 | `4320` (3 days) | A hard limit on cluster age: Dataproc deletes the cluster then even if the job is running. Estimates are 7 to 12 h per step, so 3 days is ample, and it caps what a hung 52-worker cluster can cost (about $20 an hour) at roughly $1,500. Step 3's WDL default is 7 days |
@@ -549,8 +571,10 @@ combined VDS is partitioned as finely as at 5 Mb (195 partitions there).
   during which the cluster scales down and looks idle. `merge time` in the log marks the end.
 - Whether Terra limits how long a single task may run has not been checked.
 
-After this run: phase with Beagle (section 6), with `run_par2 = true` in `BeaglePhasing.wdl`. Phasing cost more than the Hail build at 5 Mb and
-has not been estimated for the whole chromosome.
+After this run: phase with the sharded Beagle workflow (`beagle/RUNBOOK_PHASING.md`), with
+`run_par2 = true`. Estimate for chrX: Beagle about 13 h across 13 shards in parallel, ligation 2 to
+4 h, normalisation 5 to 6 h, bref3 40 to 60 h (one pass, one file; the long pole), so about 3 days
+for the non-reshaped panel. The Reshape stage is not estimated.
 
 ### Autoscaling (optional)
 
