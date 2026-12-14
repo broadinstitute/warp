@@ -13,6 +13,7 @@
   "BeaglePhasing.make_original_panel": true,
   "BeaglePhasing.run_reshape": true,
   "BeaglePhasing.make_reshaped_panel": true,
-  "BeaglePhasing.reshape_map_par1": "TODO: Reshape genetic map for PAR1",
-  "BeaglePhasing.reshape_map_nonpar": "TODO: Reshape genetic map for non-PAR"
+  "BeaglePhasing.reshape_map_par1": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX_par1.b38.gmap",
+  "BeaglePhasing.reshape_map_nonpar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX.b38.gmap",
+  "BeaglePhasing.ligate_jar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/ligate.jar"
 }

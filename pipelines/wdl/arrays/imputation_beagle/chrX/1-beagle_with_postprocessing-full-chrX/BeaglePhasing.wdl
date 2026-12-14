@@ -35,7 +35,7 @@ workflow BeaglePhasing {
         File beagle_jar = "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/jar/beagle.jar"
         File bref3_jar = "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/jar/bref3.jar"
         # Ligate.java plus the public Beagle 5.5 classes it uses; runs on Java 8 or later
-        File ligate_jar = "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/jar/ligate.jar"
+        File ligate_jar = "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/ligate.jar"
 
         # Genetic maps for the separate regions
         File plink_map_par1 = "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/maps/plink.chrchrX_par1.GRCh38.map"
@@ -68,6 +68,13 @@ workflow BeaglePhasing {
         # skipped). Optional: without it, the positions are read from input_vcf by
         # a parallel scan, which takes hours on a whole chromosome.
         File? shard_sites
+
+        # ---- Resume after phasing ----
+        # Phased shard VCFs from an earlier run of this workflow with the same input,
+        # regions and shard settings (its phased_shard_vcfs output), in shard order.
+        # If given, the shards are not extracted or phased again: the run continues
+        # from ligation. Each file name must end in .<shard name>.vcf.gz.
+        Array[File] resume_phased_shard_vcfs = []
 
         # ---- What to build ----
         # Panel from the ligated VCF: split, left-align, bref3, markers, index
@@ -173,22 +180,38 @@ workflow BeaglePhasing {
     # The stretch each shard shares with the previous shard of its region, or "none"
     Array[String] shard_overlaps = PlanShards.shard_overlaps
 
+    # ---- Resume: use phased shards from an earlier run -------------------------
+    Boolean resume = length(resume_phased_shard_vcfs) > 0
+    if (resume) {
+        call CheckResumeShards {
+            input:
+                shard_vcfs = resume_phased_shard_vcfs,
+                shard_names = shard_names,
+                preemptibles = preemptible_tries
+        }
+    }
+    Boolean resume_checked = select_first([CheckResumeShards.ok, false])
+
     # ---- Extract every shard from one copy of the input ----------------------
     # Compressed blocks are copied as-is; nothing is decompressed except the
     # header and the two blocks at each shard's edges.
-    call ExtractRegions {
-        input:
-            input_vcf = input_vcf,
-            region_names = shard_names,
-            region_intervals = shard_intervals,
-            prefix = prefix,
-            preemptibles = preemptible_tries
+    if (!resume) {
+        call ExtractRegions {
+            input:
+                input_vcf = input_vcf,
+                region_names = shard_names,
+                region_intervals = shard_intervals,
+                prefix = prefix,
+                preemptibles = preemptible_tries
+        }
     }
+    Array[File] no_files = []
+    Array[File] shard_inputs = select_first([ExtractRegions.region_vcfs, no_files])
 
     # ---- Index the extracted shard VCFs (optional) -----------------------------
     # Nothing downstream reads these indices.
     if (index_shard_vcfs) {
-        scatter (shard_vcf in ExtractRegions.region_vcfs) {
+        scatter (shard_vcf in shard_inputs) {
             call IndexVcf as IndexRegionVcf {
                 input:
                     vcf = shard_vcf,
@@ -201,15 +224,21 @@ workflow BeaglePhasing {
     scatter (i in range(length(shard_names))) {
         File shard_map = if shard_regions[i] == "par1" then plink_map_par1 else if shard_regions[i] == "par2" then plink_map_par2 else plink_map_nonpar
 
-        call RunBeagle {
-            input:
-                input_vcf = ExtractRegions.region_vcfs[i],
-                beagle_jar = beagle_jar,
-                plink_map = shard_map,
-                prefix = prefix + "." + shard_names[i],
-                window_markers = window_markers,
-                preemptibles = beagle_preemptible_tries
+        if (!resume) {
+            call RunBeagle {
+                input:
+                    input_vcf = shard_inputs[i],
+                    beagle_jar = beagle_jar,
+                    plink_map = shard_map,
+                    prefix = prefix + "." + shard_names[i],
+                    window_markers = window_markers,
+                    preemptibles = beagle_preemptible_tries
+            }
         }
+        if (resume_checked) {
+            File resumed_shard = resume_phased_shard_vcfs[i]
+        }
+        File phased_shard = select_first([RunBeagle.phased_vcf, resumed_shard])
     }
 
     # ---- Ligate: vote at every join -------------------------------------------
@@ -219,7 +248,7 @@ workflow BeaglePhasing {
             Int previous = i - 1
             call ExtractRegions as ExtractOverlapPrev {
                 input:
-                    input_vcf = RunBeagle.phased_vcf[previous],
+                    input_vcf = phased_shard[previous],
                     region_names = [shard_names[i] + ".prev"],
                     region_intervals = [shard_overlaps[i]],
                     prefix = prefix + ".overlap",
@@ -227,7 +256,7 @@ workflow BeaglePhasing {
             }
             call ExtractRegions as ExtractOverlapNext {
                 input:
-                    input_vcf = RunBeagle.phased_vcf[i],
+                    input_vcf = phased_shard[i],
                     region_names = [shard_names[i] + ".next"],
                     region_intervals = [shard_overlaps[i]],
                     prefix = prefix + ".overlap",
@@ -259,7 +288,7 @@ workflow BeaglePhasing {
     scatter (i in range(length(shard_names))) {
         call LigateApply {
             input:
-                phased_vcf = RunBeagle.phased_vcf[i],
+                phased_vcf = phased_shard[i],
                 flips = ChainFlips.cumulative_flips[i],
                 core = shard_cores[i],
                 ligate_jar = ligate_jar,
@@ -513,8 +542,9 @@ workflow BeaglePhasing {
         # Ligated phased VCF, before normalisation
         File phased_vcf = ConcatVcfs.merged_vcf
         File? phased_vcf_tbi = IndexVcf.vcf_tbi
-        Array[File] phased_logs = RunBeagle.phased_log
-        Array[File] beagle_gc_logs = RunBeagle.gc_log
+        # Empty when the run resumed from earlier phased shards
+        Array[File] phased_logs = select_all(RunBeagle.phased_log)
+        Array[File] beagle_gc_logs = select_all(RunBeagle.gc_log)
         # The shard plan: one row per shard with its interval, core, overlap and marker counts
         File shard_plan = PlanShards.plan
         Array[String] shard_core_intervals = shard_cores
@@ -524,9 +554,9 @@ workflow BeaglePhasing {
         Array[File] ligation_votes = select_all(LigateVote.flips)
         Array[File] ligation_flips = ChainFlips.cumulative_flips
         # Phased shards as Beagle wrote them, overlaps included, in genomic order
-        Array[File] phased_shard_vcfs = RunBeagle.phased_vcf
+        Array[File] phased_shard_vcfs = phased_shard
         # Unphased shard inputs to Beagle and (if requested) their indices
-        Array[File] region_vcfs = ExtractRegions.region_vcfs
+        Array[File] region_vcfs = shard_inputs
         Array[File]? region_vcf_tbis = IndexRegionVcf.vcf_tbi
     }
 }
@@ -1067,7 +1097,9 @@ task RunBeagle {
     }
 
     runtime {
-        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre:17-debian"
+        # jre:17-debian as pushed on 14 Dec 2026, pinned by digest: the tag is rebuilt on a
+        # schedule, and a new digest makes every call with this image miss the call cache
+        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre@sha256:cb2424e740ce2ee3c52950386d28cad3218f5d4fedf78bfeecf064d8cde96585"
         # Overrides cpu and memory below; keep those inputs in sync with the machine type
         predefinedMachineType: machine_type
         memory: memory_gb + " GB"
@@ -1148,7 +1180,9 @@ task RunBref3 {
     }
 
     runtime {
-        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre:17-debian"
+        # jre:17-debian as pushed on 14 Dec 2026, pinned by digest: the tag is rebuilt on a
+        # schedule, and a new digest makes every call with this image miss the call cache
+        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre@sha256:cb2424e740ce2ee3c52950386d28cad3218f5d4fedf78bfeecf064d8cde96585"
         # Overrides cpu and memory below; keep those inputs in sync with the machine type
         predefinedMachineType: machine_type
         memory: memory_gb + " GB"
@@ -1768,6 +1802,49 @@ task ConcatChunks {
     }
 }
 
+# Check phased shards handed in for a resumed run: one per planned shard, each
+# named for its shard. Only the paths are looked at; nothing is copied.
+task CheckResumeShards {
+    input {
+        Array[String] shard_vcfs
+        Array[String] shard_names
+        Int preemptibles
+    }
+
+    command <<<
+        set -euo pipefail
+
+        VCFS=(~{sep=" " shard_vcfs})
+        NAMES=(~{sep=" " shard_names})
+        if [ "${#VCFS[@]}" -ne "${#NAMES[@]}" ]; then
+            echo "resume_phased_shard_vcfs has ${#VCFS[@]} files but the plan has ${#NAMES[@]} shards: ${NAMES[*]}" >&2
+            exit 1
+        fi
+        for i in "${!NAMES[@]}"; do
+            base=$(basename "${VCFS[$i]}")
+            case "$base" in
+                *".${NAMES[$i]}.vcf.gz") ;;
+                *) echo "resume_phased_shard_vcfs[$i] is $base, expected a file ending in .${NAMES[$i]}.vcf.gz" >&2
+                   exit 1 ;;
+            esac
+        done
+        echo "${#NAMES[@]} phased shards match the plan" >&2
+        echo true > ok.txt
+    >>>
+
+    output {
+        Boolean ok = read_boolean("ok.txt")
+    }
+
+    runtime {
+        docker: "us.gcr.io/broad-gotc-prod/bcftools-vcftools:2.0.0-1.24-0.1.17-1784569943"
+        memory: "2 GB"
+        cpu: 1
+        disks: "local-disk 10 SSD"
+        preemptible: preemptibles
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Ligation
 # ---------------------------------------------------------------------------
@@ -1802,7 +1879,9 @@ task LigateVote {
     }
 
     runtime {
-        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre:17-debian"
+        # jre:17-debian as pushed on 14 Dec 2026, pinned by digest: the tag is rebuilt on a
+        # schedule, and a new digest makes every call with this image miss the call cache
+        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre@sha256:cb2424e740ce2ee3c52950386d28cad3218f5d4fedf78bfeecf064d8cde96585"
         # Overrides cpu and memory below; keep those inputs in sync with the machine type
         predefinedMachineType: machine_type
         memory: memory_gb + " GB"
@@ -1963,7 +2042,9 @@ task LigateApply {
     }
 
     runtime {
-        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre:17-debian"
+        # jre:17-debian as pushed on 14 Dec 2026, pinned by digest: the tag is rebuilt on a
+        # schedule, and a new digest makes every call with this image miss the call cache
+        docker: "us.gcr.io/broad-dsp-gcr-public/base/jre@sha256:cb2424e740ce2ee3c52950386d28cad3218f5d4fedf78bfeecf064d8cde96585"
         # Overrides cpu and memory below; keep those inputs in sync with the machine type
         predefinedMachineType: machine_type
         memory: memory_gb + " GB"

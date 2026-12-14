@@ -13,5 +13,7 @@
   "BeaglePhasing.make_reshaped_panel": true,
   "BeaglePhasing.reshape_map_par1": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX_par1.b38.gmap",
   "BeaglePhasing.reshape_map_nonpar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX.b38.gmap",
-  "BeaglePhasing.reshape_map_par2": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX_par2.b38.gmap"
+  "BeaglePhasing.reshape_map_par2": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX_par2.b38.gmap",
+  "BeaglePhasing.beagle_preemptible_tries": 0,
+  "BeaglePhasing.ligate_jar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/ligate.jar"
 }
