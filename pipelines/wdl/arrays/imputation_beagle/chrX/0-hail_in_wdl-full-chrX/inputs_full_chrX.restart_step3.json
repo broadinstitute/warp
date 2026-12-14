@@ -89,5 +89,6 @@
   "RunAoUAnvilMergeFilterAndQc.submission_script_eval_callset": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts/Eval_Callset.py",
   "RunAoUAnvilMergeFilterAndQc.submission_script_site_stats": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts/Step1_2_Site_Stats.py",
   "RunAoUAnvilMergeFilterAndQc.submission_script_step3": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts/Step3_Filter_Rename_Combine.py",
-  "RunAoUAnvilMergeFilterAndQc.submission_script_step4": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts/Step4_Densify_Export.py"
+  "RunAoUAnvilMergeFilterAndQc.submission_script_step4": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl_full_chrX/scripts/Step4_Densify_Export.py",
+  "RunAoUAnvilMergeFilterAndQc.write_tabix_index": "${false}"
 }

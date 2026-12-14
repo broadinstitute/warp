@@ -374,16 +374,32 @@ help least (follow-up 6).
 
 ## 9. Running all of chrX
 
-**Status, 13 Dec 2026.** First submission (12 Dec): Steps 1 and 2 finished; Step 3 wrote both
-filtered VDSs and then stalled in the combiner; Step 4 has not run. Restart with
-`full_chrX/inputs_full_chrX.restart_step3.json` (see "Restarting after the first run" below).
+**Status, 13 Dec 2026 (evening).** The full-chrX VCF is built:
+`.../outputs/full_chrX/aou-anvil.final.step5b.ehf03-anvildp6.chrX.vcf.bgz`, 220,663,381,560 bytes
+(205.5 GiB), written 21:45 UTC, ending in the bgzip end-of-file marker. It has no index yet and
+no Step 4 report: the Step 4 job was cancelled while Hail was writing the tabix index (see
+"The index" below), so Terra shows Step 4 and the workflow as failed. The data is complete.
 
-| Step | Estimate | First run |
-|---|---|---|
-| Step 1 | 7 to 8 h | about 5.5 h; 56,421,723 AoU sites, 7,068 partitions |
-| Step 2 | 4 to 5 h | under 5.5 h; 81,967,694 AnVIL sites, 10,030 partitions |
-| Step 3, filtered VDSs | | 1 h 16 min; 29,571,422 kept sites |
-| Step 3, combine | | 6,294 of 6,295 partitions in 1.5 h, then one partition ran 3.5 h without finishing |
+| Step | Estimate (12 Dec) | Actual | Billed |
+|---|---|---|---|
+| Step 1 | 7 to 8 h | about 5.5 h; 56,421,723 AoU sites, 7,068 partitions | $69.67 |
+| Step 2 | 4 to 5 h | under 5.5 h; 81,967,694 AnVIL sites, 10,030 partitions | $44.48 |
+| Step 3, first attempt | 4.5 to 5 h | filtered VDSs in 1 h 16 min (29,571,422 kept sites), combine 6,294 of 6,295 partitions in 1.5 h, then one partition ran 3.5 h without finishing | $71.65 |
+| Step 3, restart | | 2.9 h, combine finished normally | not yet billed, about $45 |
+| Step 4 | 10.5 to 12 h | densify and export 4.6 h (two passes over 6,295 partitions), merge of the parts 1 h 27 min, then cancelled 2.3 h into indexing | not yet billed, about $110 |
+
+Total compute about $340, against an estimate of $500 to $570. The billing export lags by
+several hours; rerun the per-cluster query for final figures.
+
+**The index.** With `tabix=True`, Hail writes the index after the merge by scanning the finished
+VCF on the driver in one thread: 50 minutes for the 13 GB 5 Mb panel (41% of that Step 4), and
+heading for 13 to 22 hours here at about $5.50 an hour. Nothing in the current Beagle workflow
+uses it. Step 4 now writes no index unless `write_tabix_index = true`. To index a VCF, run
+`full_chrX/IndexVcf.wdl` (the `IndexVcf` task from `BeaglePhasing.wdl`, 31 threads); the only
+measured rate is 100 minutes for a 12 GB panel on 7 threads, so expect 7 to 30 hours for this file.
+
+**Step 3 stall and restart (first attempt).** The restart used
+`full_chrX/inputs_full_chrX.restart_step3.json` (see "Restarting after the first run" below).
 
 What went wrong: the combiner takes its partition boundaries from the larger cohort's reference
 rows alone (it checkpointed AoU's 151,045,202 reference rows to compute them). AoU has no
@@ -393,7 +409,7 @@ crash of the `gcloud` client on the launcher VM (a 503 from the VM's metadata se
 the task delete its cluster. The same imbalance caused the 200 kb stall; the earlier fix only
 covered the padding before a region.
 
-Fixes, none of which has run yet:
+Fixes (all ran in the restart on 13 Dec, except the wait-for-job change, whose failure path was not triggered):
 
 | File | Change |
 |---|---|
@@ -401,6 +417,7 @@ Fixes, none of which has run yet:
 | `Step3_Filter_Rename_Combine.py` | `--reuse_aou_filtered_vds`: keeps a complete filtered AoU VDS whose site count matches the keep list. An unfinished combined VDS is removed before combining |
 | WDL | new input `reuse_aou_filtered_vds` (default `false`) |
 | WDL | all five Hail tasks: if the submit command exits while the Dataproc job is still running, the task waits for the job instead of deleting the cluster |
+| `Step4_Densify_Export.py`, WDL | tabix index off unless `write_tabix_index = true` (added 13 Dec evening, after the run; not yet run) |
 
 **Restarting after the first run**
 
@@ -410,7 +427,7 @@ Fixes, none of which has run yet:
    gsutil cp full_chrX/scripts/Step3_Filter_Rename_Combine.py $B/
    gsutil cat $B/Step3_Filter_Rename_Combine.py | md5sum
    ```
-2. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new snapshot (md5 `2bd81b97fecfc77886bbcf995bf9a010`).
+2. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new snapshot (md5 `16b33265b411a91f1b4f16fe3bb61559`).
 3. Submit with `full_chrX/inputs_full_chrX.restart_step3.json`. It differs from the first
    submission in two inputs: `run_site_stats = false` and `reuse_aou_filtered_vds = true`.
 4. In the Step 3 `stderr`, within about 15 minutes, expect:
@@ -449,7 +466,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
    limit while Steps 1 and 2 run together). Nothing else that uses N2D local SSD should be running.
 2. Create the two autoscaling policies, once: `bash full_chrX/autoscaling_policies.sh`
    (`hail-autoscale-w2-s30` for Steps 1 and 2, `hail-autoscale-w2-s50` for Steps 3 and 4).
-3. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new method snapshot (md5 `2bd81b97fecfc77886bbcf995bf9a010`). Against
+3. Import `full_chrX/hail_in_wdl_optimized.wdl` as a new method snapshot (md5 `16b33265b411a91f1b4f16fe3bb61559`). Against
    the WDL that ran at 5 Mb it adds the autoscaling inputs and `--quiet` on cluster deletion; the
    rest is comments.
 4. Create the whole-contig BED and put the scripts where the config expects them. The full run
@@ -469,7 +486,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
    |---|---|
    | `Step1_2_Site_Stats.py` | `3e1cc5c4ece0330c1ab71eb9f4ef8e53` |
    | `Step3_Filter_Rename_Combine.py` | `d1ef54ad66704170c40c257fd612bc76` (was `bafebade...` on the first run) |
-   | `Step4_Densify_Export.py` | `6225e238877cfea57eb7753c8fb05106` (was `8fa49a27...` at 5 Mb) |
+   | `Step4_Densify_Export.py` | `3110e35c1d0ba4d5fc682d2b933a820c` (index now optional; the full-chrX run used `6225e238...`) |
    | `Eval_Callset.py` | `037ad1cd607f4c44fd7ce286f2b5817c` (not run unless `eval_sample_names` is set) |
 5. Autoscaling has never run in this pipeline. Submit the 200 kb region once with the two policy
    inputs set (section 2, same output folder rule: use a new one). A permission or flag problem
@@ -482,6 +499,7 @@ the reference data; `AVSAD` is NaN at a site where no call carries AD; task `std
 | `bed_url` | `.../resources/chrX.full.bed` | whole contig |
 | `output_bucket_path` | `.../outputs/full_chrX` | the statistics have fixed names; a shared folder would overwrite the 5 Mb tables |
 | `run_site_stats` | `true` | new region |
+| `write_tabix_index` | `false` | Hail's index is a single-threaded scan of the merged VCF; index with `IndexVcf.wdl` instead |
 | `export_aou_only` | `false` | a second Step 4 (about 75% of Step 4's cost); two 52-worker clusters would also exceed the local SSD limit |
 | `master_machine_type`, all steps | unset (WDL defaults: `n1-highmem-32`, `n1-highmem-64` for Step 4) | a 64 GB master is untested as a driver at this size |
 | `time_to_live_minutes`, Steps 1 to 4 | `4320` (3 days) | A hard limit on cluster age: Dataproc deletes the cluster then even if the job is running. Estimates are 7 to 12 h per step, so 3 days is ample, and it caps what a hung 52-worker cluster can cost (about $20 an hour) at roughly $1,500. Step 3's WDL default is 7 days |
@@ -527,8 +545,8 @@ combined VDS is partitioned as finely as at 5 Mb (195 partitions there).
 
 - Step 4 runs 8 densify tasks per 45 GB executor; this held at 5 Mb with tasks of the same size.
 - Preemptible workers lose long tasks; lost tasks rerun, at a cost in time.
-- The final VCF is joined from its parts on the driver, one after another: allow an hour or so
-  after the last Spark stage, during which the cluster looks idle.
+- The final VCF is joined from its parts on the driver, one after another: 1 h 27 min for 205 GiB,
+  during which the cluster scales down and looks idle. `merge time` in the log marks the end.
 - Whether Terra limits how long a single task may run has not been checked.
 
 After this run: phase with Beagle (section 6), with `run_par2 = true` in `BeaglePhasing.wdl`. Phasing cost more than the Hail build at 5 Mb and

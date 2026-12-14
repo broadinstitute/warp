@@ -105,6 +105,10 @@ workflow RunAoUAnvilMergeFilterAndQc {
         #  Beagle imputes them. A male has one X there, so such a call cannot be right; AnVIL males are
         #  diploid-encoded and carry many of them. Set to false for the genotypes exactly as called.
         Boolean mask_xy_nonpar_hets = true
+        # true makes Step 4 also write a tabix index (<vcf>.tbi). Off by default: Hail builds it with a
+        #  single-threaded scan of the merged VCF, many hours for a whole chromosome. Index with
+        #  bcftools (IndexVcf.wdl) instead. When false, the *_vcf_index outputs name a file that is not there.
+        Boolean write_tabix_index = false
         # Also export an AoU-only VCF at the same kept sites (for measuring what adding AnVIL buys)
         Boolean export_aou_only = false
         # AoU samples that have truth. If given, their unfiltered genotypes are written as a small
@@ -237,6 +241,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                 input:
                     input_vds_url = Step3.combined_vds,
                     mask_xy_nonpar_hets = mask_xy_nonpar_hets,
+                    write_tabix_index = write_tabix_index,
                     aou_sex_tsv_url = aou_sex_tsv_url,
                     anvil_sex_tsv_url = anvil_sex_tsv_url,
                     tag_part = tag_part,
@@ -256,6 +261,7 @@ workflow RunAoUAnvilMergeFilterAndQc {
                     input:
                         input_vds_url = Step3.aou_filtered_vds,
                         mask_xy_nonpar_hets = mask_xy_nonpar_hets,
+                    write_tabix_index = write_tabix_index,
                         aou_sex_tsv_url = aou_sex_tsv_url,
                         anvil_sex_tsv_url = anvil_sex_tsv_url,
                         name_prefix = "aou-only",
@@ -940,6 +946,7 @@ task Step4 {
 
         # chrX only: write heterozygous calls of XY samples in non-PAR as missing, so Beagle imputes them
         Boolean mask_xy_nonpar_hets
+        Boolean write_tabix_index = false
         # Two-column (sample, sex) tables, as for Steps 1 and 2 (AnVIL IDs as in the AnVIL VDS)
         String aou_sex_tsv_url
         String anvil_sex_tsv_url
@@ -1060,6 +1067,7 @@ task Step4 {
                     --output_final_vcf_header_url ~{output_final_vcf_header_url} \
                     --output_report_url ~{output_report_url} \
                     --mask_xy_nonpar_hets ~{mask_xy_nonpar_hets} \
+                    ~{if write_tabix_index then "--write_tabix_index" else ""} \
                     --aou_sex_tsv_url ~{aou_sex_tsv_url} \
                     --anvil_sex_tsv_url ~{anvil_sex_tsv_url} \
                     --contig ~{contig} \

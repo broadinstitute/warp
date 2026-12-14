@@ -53,6 +53,7 @@ parser.add_argument('--input_combined_vds_url',             required=True, help=
 parser.add_argument('--output_final_vcf_url',               required=True, help='GCS url where the combined AoU-AnVIL VCF will be written')
 parser.add_argument('--output_final_vcf_header_url',        required=True, help='GCS url where the combined AoU-AnVIL VCF header will be written')
 parser.add_argument('--output_report_url',                  required=True, help='GCS url where the report output will be copied')
+parser.add_argument('--write_tabix_index',                  action='store_true', help='also write <final_vcf_url>.tbi (off by default: Hail builds it by scanning the merged VCF on the driver, 50 minutes for a 13 GB file)')
 args = parser.parse_args()
 
 ALT_MAX = 31
@@ -177,11 +178,14 @@ with open(local_fname, 'w') as fp:
 run_subprocess(f"gcloud storage cp {local_fname} {args.output_final_vcf_header_url}",
                f"Error copying header - {local_fname} to {args.output_final_vcf_header_url}")
 
-# Write VCF, building the tabix index during the export (<final_vcf_url>.tbi)
+# Write the VCF. No tabix index unless asked for: Hail writes it after the merge by scanning
+# the finished file on the driver, one thread, which took 50 minutes for the 13 GB 5 Mb panel
+# and was heading for 13 hours or more on the 205 GiB chrX one. Index with bcftools instead
+# (IndexVcf.wdl) when an index is needed.
 hl.export_vcf(mt,
               args.output_final_vcf_url,
               metadata=hl.get_vcf_metadata(args.output_final_vcf_header_url),
-              tabix=True)
+              tabix=args.write_tabix_index)
 
 # ----------------------------------------------------------------------- report
 end = datetime.now()
