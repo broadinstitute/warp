@@ -116,12 +116,30 @@ task CompareCzFiles {
             echo "    reference in header -- test: ${tg:-unknown}  truth: ${rg:-unknown}"
         fi
 
-        # decode both back to plain ALLC so the data can be compared
-        # independently of the container's version stamp
-        czip to_bgzip -I ~{test_cz}  -O test.allc.tsv.gz  -r ~{reference_cz} --cov_col cov --allc_format > /dev/null 2>&1
-        czip to_bgzip -I ~{truth_cz} -O truth.allc.tsv.gz -r ~{reference_cz} --cov_col cov --allc_format > /dev/null 2>&1
-        gzip -dc test.allc.tsv.gz  > test.allc.tsv
-        gzip -dc truth.allc.tsv.gz > truth.allc.tsv
+        # Decode both back to plain ALLC so the data can be compared
+        # independently of the container's version stamp. A failed decode has to
+        # stop the diagnosis here: this task runs without `set -e`, so an error
+        # from czip would otherwise fall through to the redirections below, leave
+        # two empty .tsv files, and compare them equal -- reporting DATA IS
+        # IDENTICAL about a pair that was never read. Each step is checked, and a
+        # decode that produces no rows counts as a failure.
+        decode() {  # <input .cz> <output .tsv>
+            czip to_bgzip -I "$1" -O "$2.gz" -r ~{reference_cz} --cov_col cov --allc_format > /dev/null 2>&1 \
+                && gzip -dc "$2.gz" > "$2" 2>/dev/null \
+                && [ -s "$2" ]
+        }
+        if ! decode ~{test_cz} test.allc.tsv; then
+            echo "    --> COULD NOT DECODE the test .cz against this reference; no data"
+            echo "        comparison was made. Check that reference_cz is the one these"
+            echo "        files were encoded against (czip header -I <file>.cz)."
+            exit 1
+        fi
+        if ! decode ~{truth_cz} truth.allc.tsv; then
+            echo "    --> COULD NOT DECODE the truth .cz against this reference; no data"
+            echo "        comparison was made. Truth may have been seeded against a"
+            echo "        different reference than this run used."
+            exit 1
+        fi
 
         if cmp -s test.allc.tsv truth.allc.tsv; then
             if [ "${tv:-x}" != "${rv:-y}" ]; then

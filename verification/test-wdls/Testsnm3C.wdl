@@ -140,7 +140,7 @@ workflow Testsnm3C {
                 truth_cz_array = GetCzArray.truth_files,
                 test_cz_array = GetCzArray.results_files,
                 reference_cz = reference_cz,
-                cytozip_docker = "us.gcr.io/broad-gotc-prod/m3c-yap-hisat:2.6",
+                cytozip_docker = "us.gcr.io/broad-gotc-prod/m3c-yap-hisat:2.7.0-2.2.1-1796843255@sha256:b3661c5b7a6d765f50829e06573f56f5debf9c331cb1bdaee0eec6802301f952",
                 done = CopyToTestResults.done
         }
     }

@@ -32,18 +32,19 @@ workflow snm3C {
         Int batch_number = 6
     }
     #docker images
-    String m3c_yap_hisat_docker = "m3c-yap-hisat:2.6"
-    # Determine docker prefix based on cloud provider
+    String m3c_yap_hisat_docker = "m3c-yap-hisat:2.7.0-2.2.1-1796843255@sha256:b3661c5b7a6d765f50829e06573f56f5debf9c331cb1bdaee0eec6802301f952"
+    # WARP no longer runs snm3C on Azure. The ACR prefix is gone and images are
+    # pinned as <tag>@sha256:<digest>, which is a GCR manifest address and would
+    # not resolve in another registry. cloud_provider is kept as an input so that
+    # existing configurations still submit, but only "gcp" is accepted.
     String gcr_docker_prefix = "us.gcr.io/broad-gotc-prod/"
-    String acr_docker_prefix = "dsppipelinedev.azurecr.io/"
-    String docker_prefix = if cloud_provider == "gcp" then gcr_docker_prefix else acr_docker_prefix
-    String cromwell_root_dir = if cloud_provider == "gcp" then "/mnt/disks/cromwell_root" else "/cromwell-executions"
+    String docker_prefix = gcr_docker_prefix
+    String cromwell_root_dir = "/mnt/disks/cromwell_root"
 
-    # make sure either gcp or azr is supplied as cloud_provider input
-    if ((cloud_provider != "gcp") && (cloud_provider != "azure")) {
+    if (cloud_provider != "gcp") {
         call utils.ErrorWithMessage as ErrorMessageIncorrectInput {
         input:
-            message = "cloud_provider must be supplied with either 'gcp' or 'azure'."
+            message = "cloud_provider must be supplied with 'gcp'. snm3C no longer runs on Azure."
         }
     }
 
@@ -123,11 +124,13 @@ workflow snm3C {
                paired_end_unique_tar = Hisat_paired_end.unique_bam_tar,
                read_overlap_tar = Hisat_single_end.remove_overlaps_output_bam_tar,
                genome_fa = genome_fa,
+               chromosome_sizes = chromosome_sizes,
                reference_cz = reference_cz,
                reference_cz_uri = reference_cz_uri,
                num_upstr_bases = num_upstr_bases,
                num_downstr_bases = num_downstr_bases,
                plate_id = plate_id,
+               batch_id = basename(tar, ".cutadapt_output_files.tar.gz"),
                docker = docker_prefix + m3c_yap_hisat_docker,
                cromwell_root_dir = cromwell_root_dir,
                cloud_provider = cloud_provider
@@ -785,6 +788,13 @@ task Hisat_single_end {
 task Merge_sort_analyze {
     input {
         String plate_id
+        # <plate_id>.<batch>, from the name of this shard's demultiplexed tar.
+        # Every other output of this task is named for the plate alone and so
+        # carries the same name on every shard, which is harmless while they stay
+        # in their own execution directories. cz_count is a workflow output, so
+        # it is also copied into one flat destination, where identically named
+        # shards overwrite each other and all but one batch's counts are lost.
+        String batch_id
         File paired_end_unique_tar
         File read_overlap_tar
         String docker
@@ -794,6 +804,10 @@ task Merge_sort_analyze {
         #input for bam_to_cz
         File genome_fa
         String genome_base = basename(genome_fa)
+        # Contigs the pileup and count tables are restricted to; must be the
+        # list reference_cz was built from. Passed to bam_to_cz as chroms, the
+        # way allcools bam-to-allc took --chrom_size_path.
+        File chromosome_sizes
         File reference_cz
         # recorded in the header of every .cz written below
         String reference_cz_uri
@@ -906,6 +920,12 @@ task Merge_sort_analyze {
             reference_fasta="$WORKING_DIR/reference/~{genome_base}"
         fi
 
+        # chroms restricts the pileup and the count tables to the contigs in
+        # chromosome_sizes; without it they accumulate over every contig in
+        # genome_fa, alt and unplaced included. It also decides whether the
+        # lambda spike-in contig is counted, which fills the Lambda* columns of
+        # MappingSummary. count_fmt is cytozip's own default, passed explicitly
+        # because the one-byte mc/cov encoding is deliberate for per-cell data.
         start=$(date +%s)
         echo "Call bam_to_cz from deduped.bams"
 
@@ -927,6 +947,8 @@ cz_bam.bam_to_cz(
     reference="~{reference_cz}",
     output=output,
     mode="mc_cov",
+    count_fmt="B",
+    chroms="~{chromosome_sizes}",
     num_upstr_bases=~{num_upstr_bases},
     num_downstr_bases=~{num_downstr_bases},
     save_count_df=True,
@@ -1003,7 +1025,7 @@ CODE
 
       # tar outputs of bam_to_cz
       tar -cf - *.cz | pigz > ~{plate_id}.cz.tar.gz
-      tar -cf -  *.cz.count.csv | pigz > ~{plate_id}.cz.count.tar.gz
+      tar -cf -  *.cz.count.csv | pigz > ~{batch_id}.cz.count.tar.gz
     >>>
 
     runtime {
@@ -1022,7 +1044,7 @@ CODE
         File name_sorted_bam = "~{plate_id}.hisat3n_dna.all_reads.name_sort.tar.gz"
         File dedup_stats_tar = "~{plate_id}.dedup_unique_bam_and_index_unique_bam_stats.tar.gz"
         File chromatin_contact_stats = "~{plate_id}.chromatin_contact_stats.tar.gz"
-        File cz_count = "~{plate_id}.cz.count.tar.gz"
+        File cz_count = "~{batch_id}.cz.count.tar.gz"
      }
 }
 
