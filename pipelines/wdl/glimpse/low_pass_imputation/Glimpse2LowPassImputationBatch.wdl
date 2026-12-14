@@ -650,9 +650,9 @@ task GlimpsePhase {
         # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
         File? checkpoint_from_previous_attempt
         Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 10)
-        Int preemptible = 30
+        Int preemptible = 0
         # retries after a failure that is not a preemption
-        Int max_retries = 3
+        Int max_retries = 0
         String docker
     }
 
@@ -726,7 +726,7 @@ task GlimpsePhase {
         docker: "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse2:v2.1"
         disks: "local-disk " + disk_size_gb + " SSD"
         cpu: cpu
-        preemptible: 0
+        preemptible: preemptible
         maxRetries: max_retries
         checkpointFile: "checkpoint.bin"
         noAddress: true
@@ -755,7 +755,7 @@ task GlimpseLigate {
         Int cpu = 2
         Int disk_size_gb = ceil(3 * size(imputed_chunks, "GiB") + 100)
         Int preemptible = 0
-        Int max_retries = 3
+        Int max_retries = 0
         String docker
     }
 
@@ -812,9 +812,9 @@ task Glimpse3Phase {
         # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
         File? checkpoint_from_previous_attempt
         Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 10)
-        Int preemptible = 30
+        Int preemptible = 0
         # retries after a failure that is not a preemption
-        Int max_retries = 3
+        Int max_retries = 0
         String docker
     }
 
@@ -853,9 +853,9 @@ task Glimpse3Phase {
         # Resume from this call's own checkpoint if Cromwell restored one (e.g. after a preemption); otherwise from
         # the checkpoint handed over by a previous attempt that ran out of memory, if there is one.
         if [ -s "checkpoint.bin" ]; then
-        cmd="$cmd --checkpoint-file-in checkpoint.bin"
+            cmd="$cmd --checkpoint-file-in checkpoint.bin"
         else
-        cmd="$cmd ~{"--checkpoint-file-in " + checkpoint_from_previous_attempt}"
+            cmd="$cmd ~{"--checkpoint-file-in " + checkpoint_from_previous_attempt}"
         fi
 
 
@@ -869,15 +869,15 @@ task Glimpse3Phase {
         eval $cmd 2> >(tee glimpse_stderr.log >&2) || glimpse_rc=$?
 
         if [ "$glimpse_rc" -ne 0 ]; then
-        # Expose the latest checkpoint so that a retry on a larger machine can resume from it (see allowed_return_codes).
-        if [ -s "checkpoint.bin" ]; then
-        ln checkpoint.bin checkpoint_for_retry.bin || cp checkpoint.bin checkpoint_for_retry.bin
-        fi
-        exit "$glimpse_rc"
+            # Expose the latest checkpoint so that a retry on a larger machine can resume from it (see allowed_return_codes).
+            if [ -s "checkpoint.bin" ]; then
+                ln checkpoint.bin checkpoint_for_retry.bin || cp checkpoint.bin checkpoint_for_retry.bin
+            fi
+            exit "$glimpse_rc"
         fi
 
         if grep -q "EOF marker is absent" glimpse_stderr.log; then
-        echo "An input file appears to be truncated.  This may be either a truly truncated file which needs to be fixed, or a networking error which can just be retried."
+            echo "An input file appears to be truncated.  This may be either a truly truncated file which needs to be fixed, or a networking error which can just be retried."
         exit 1
         fi
 
@@ -889,7 +889,7 @@ task Glimpse3Phase {
         docker: "us.gcr.io/broad-dsde-methods/jsotobroad/glimpse3:46abb379e2f83ae42210c61899b95f468f99ac9b"
         disks: "local-disk " + disk_size_gb + " SSD"
         cpu: cpu
-        preemptible: 0
+        preemptible: preemptible
         maxRetries: max_retries
         checkpointFile: "checkpoint.bin"
         noAddress: true
@@ -918,7 +918,7 @@ task Glimpse3Ligate {
         Int cpu = 2
         Int disk_size_gb = ceil(3 * size(imputed_chunks, "GiB") + 100)
         Int preemptible = 0
-        Int max_retries = 3
+        Int max_retries = 0
         String docker
     }
 
