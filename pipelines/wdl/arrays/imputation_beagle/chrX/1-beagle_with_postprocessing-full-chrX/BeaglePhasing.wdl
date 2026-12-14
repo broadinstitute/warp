@@ -216,9 +216,10 @@ workflow BeaglePhasing {
     # The shared stretch is block-copied out of both shards, so only it is parsed.
     scatter (i in range(length(shard_names))) {
         if (shard_overlaps[i] != "none") {
+            Int previous = i - 1
             call ExtractRegions as ExtractOverlapPrev {
                 input:
-                    input_vcf = RunBeagle.phased_vcf[i - 1],
+                    input_vcf = RunBeagle.phased_vcf[previous],
                     region_names = [shard_names[i] + ".prev"],
                     region_intervals = [shard_overlaps[i]],
                     prefix = prefix + ".overlap",
@@ -1931,7 +1932,10 @@ task LigateApply {
         END="${RANGE#*-}"
 
         # bcftools needs the contig declared before it can write BCF downstream
-        LENGTH=$(awk -v c="~{chrom}" '$1 == c {print $2}' ~{ref_fasta_index})
+        LENGTH=""
+        while IFS=$'\t' read -r name len rest; do
+            if [ "$name" = "~{chrom}" ]; then LENGTH="$len"; fi
+        done < ~{ref_fasta_index}
         if [ -z "$LENGTH" ]; then
             echo "contig ~{chrom} not found in ~{ref_fasta_index}" >&2
             exit 1

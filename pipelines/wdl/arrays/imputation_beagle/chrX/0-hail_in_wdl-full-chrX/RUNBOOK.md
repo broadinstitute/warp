@@ -14,7 +14,7 @@ final filters, for an AoU+AnVIL panel and an AoU-only panel, and both have been 
 | `filter_sweep.py`, including `--earlier-runs` | run on 5 Mb; predictions matched the phased panels |
 | `check_multiallelic_excess_het.py` | run on 5 Mb |
 | `check_nonpar_representation.py`, `infer_sex_from_vds.py` | run on both cohorts (representation check: AoU only) |
-| WDL | runs in Terra, including autoscaling (full chrX, 12-13 Dec); not validated with `womtool` |
+| WDL | runs in Terra, including autoscaling (full chrX, 12-13 Dec); passes `womtool validate` (womtool 84) |
 
 Final filter spec: `both.excess_het_f=-0.3,anvil.nonpar.min_avsad=6` (tag `ehf03-anvildp6`).
 
