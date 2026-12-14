@@ -658,10 +658,10 @@ task GlimpsePhase {
 
     parameter_meta {
         input_vcf: {
-                   localization_optional: true
+                   localization_optional: false
                }
         input_vcf_index: {
-                          localization_optional: true
+                          localization_optional: false
                       }
     }
 
@@ -824,10 +824,10 @@ task Glimpse3Phase {
 
     parameter_meta {
         input_vcf: {
-                       localization_optional: true
+                       localization_optional: false
                    }
         input_vcf_index: {
-                             localization_optional: true
+                             localization_optional: false
                          }
     }
 
