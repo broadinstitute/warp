@@ -125,7 +125,7 @@ workflow BeaglePhasing {
         String prefix = "aou-anvil"
 
         Int preemptible_tries = 3
-        # bref3 and the index of a normalised VCF run for days on the whole chromosome
+        # bref3, the index of a normalised VCF and the Reshape tool run for a day or two each on the whole chromosome
         # and cannot resume, so by default they do not try preemptible VMs
         Int long_task_preemptible_tries = 0
         # Beagle cannot resume, and large VMs are preempted often: one preemptible
@@ -460,7 +460,8 @@ workflow BeaglePhasing {
                     seed = reshape_seed,
                     generations = reshape_generations,
                     num_threads = reshape_threads,
-                    docker = reshape_docker
+                    docker = reshape_docker,
+                    preemptibles = long_task_preemptible_tries
             }
             call ConcatVcfs as ConcatReshapedRegions {
                 input:
@@ -2434,7 +2435,7 @@ task ReshapeSampleChunk {
 
         Int memory_mb = 6000
         Int disk_size_gb = ceil(size(region_vcfs, "GiB") * 3) + 20
-        Int preemptibles = 0
+        Int preemptibles
     }
 
     command <<<
