@@ -1,7 +1,11 @@
-# 1.0.2
-2026-11-17 (Date of Last Commit)
+# 2.0.0
+2026-12-02 (Date of Last Commit)
 
-* Use predefined machine types with WDL-implemented retry for Phase and Impute tasks.
+### Breaking changes
+* Remove inputs `beagle_phase_memory_in_gb` and `beagle_impute_memory_in_gb`
+
+### Additional changes
+* Use predefined machine types with WDL-implemented retry for Phase and Impute tasks. Requires new workflow inputs to define the desired machine types.
 
 # 1.0.1
 2026-10-26 (Date of Last Commit)

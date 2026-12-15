@@ -1,3 +1,8 @@
+# 1.0.7
+2026-12-08 (Date of Last Commit)
+
+* Fetch the GCS access token with command tracing turned off in `MergeVcfs`, so that it is not written to the task log
+
 # 1.0.6
 2026-11-23 (Date of Last Commit)
 

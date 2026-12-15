@@ -1,8 +1,19 @@
-# 1.1.2
-2026-10-27 (Date of Last Commit)
+# 2.1.0
+2026-12-08 (Date of Last Commit)
 
-* Moved UpdateHeader from top-level workflow into this workflow
-* Ligate now emits BCF instead of VCF
+* Use predefined machine types with WDL-implemented retry for Phase task specified by VM tier input
+
+# 2.0.0
+2026-12-02 (Date of Last Commit)
+
+### Breaking changes
+* Added required ref_dict input for header generation
+* Replaced the ligated VCF outputs with imputed_contig_ligated_bcfs and imputed_contig_ligated_bcf_indices, returning BCF files and CSI indexes instead of VCF files and their indexes
+
+### Additional changes
+* Moved UpdateHeader from the top-level workflow into this workflow
+* Added optional pipeline_header_line input for header generation
+* Remove unused input `gatk_docker`
 
 # 1.1.1
 2026-09-23 (Date of Last Commit)

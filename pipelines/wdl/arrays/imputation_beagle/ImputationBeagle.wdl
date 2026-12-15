@@ -6,9 +6,9 @@ import "../../../../tasks/wdl/ImputationTasks.wdl" as tasks
 import "../../../../tasks/wdl/ImputationBeagleTasks.wdl" as beagleTasks
 
 workflow ImputationBeagle {
-  String pipeline_version = "4.2.2"
+  String pipeline_version = "5.0.0"
   String check_chunks_version = "1.0.2"
-  String batch_pipeline_version = "1.0.2"
+  String batch_pipeline_version = "2.0.0"
   String input_qc_version = "1.3.2"
   String quota_consumed_version = "1.1.2"
 
