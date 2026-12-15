@@ -670,7 +670,7 @@ task GlimpsePhase {
         Array[Int] allowed_return_codes = [0]
         # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
         File? checkpoint_from_previous_attempt
-        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 30)
+        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 60)
         Int preemptible = 0
         # retries after a failure that is not a preemption
         Int max_retries = 0
@@ -832,7 +832,7 @@ task Glimpse3Phase {
         Array[Int] allowed_return_codes = [0]
         # checkpoint_for_retry from an earlier attempt of the same shard that ran out of memory; must be a valid checkpoint
         File? checkpoint_from_previous_attempt
-        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 30)
+        Int disk_size_gb = ceil(size(input_vcf, "GiB") + size(reference_chunk, "GiB") + size(checkpoint_from_previous_attempt, "GiB") + 60)
         Int preemptible = 0
         # retries after a failure that is not a preemption
         Int max_retries = 0
