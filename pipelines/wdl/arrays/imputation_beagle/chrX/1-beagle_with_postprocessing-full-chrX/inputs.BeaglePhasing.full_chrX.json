@@ -21,5 +21,6 @@
   "BeaglePhasing.RunBref3.memory_gb": 240,
   "BeaglePhasing.RunBref3Reshaped.machine_type": "c3d-highmem-30",
   "BeaglePhasing.RunBref3Reshaped.cpu": 30,
-  "BeaglePhasing.RunBref3Reshaped.memory_gb": 240
+  "BeaglePhasing.RunBref3Reshaped.memory_gb": 240,
+  "BeaglePhasing.preemptible_tries": 1
 }
