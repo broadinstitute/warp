@@ -1,0 +1,32 @@
+{
+  "BeaglePhasing.input_vcf": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl/outputs/full_chrX/aou-anvil.final.step5b.ehf03-anvildp6.chrX.vcf.bgz",
+  "BeaglePhasing.shard_sites": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/hail_in_wdl/outputs/full_chrX/chrX.step3.ehf03-anvildp6.keep.sites.tsv.bgz",
+  "BeaglePhasing.nonpar_interval": "chrX:2781480-5000000",
+  "BeaglePhasing.ref_fasta": "gs://fc-secure-070f3cd7-c0bc-4125-90e4-7962a696cc72/reference_files/Homo_sapiens_assembly38.fasta",
+  "BeaglePhasing.ref_fasta_index": "gs://fc-secure-070f3cd7-c0bc-4125-90e4-7962a696cc72/reference_files/Homo_sapiens_assembly38.fasta.fai",
+  "BeaglePhasing.run_par1": true,
+  "BeaglePhasing.run_nonpar": true,
+  "BeaglePhasing.run_par2": false,
+  "BeaglePhasing.shard_markers": 300000,
+  "BeaglePhasing.shard_overlap_cm": 0.5,
+  "BeaglePhasing.prefix": "aou-anvil.sharded",
+  "BeaglePhasing.make_original_panel": true,
+  "BeaglePhasing.run_reshape": true,
+  "BeaglePhasing.make_reshaped_panel": true,
+  "BeaglePhasing.reshape_map_par1": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX_par1.b38.gmap",
+  "BeaglePhasing.reshape_map_nonpar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX.b38.gmap",
+  "BeaglePhasing.resume_phased_shard_vcfs": [
+    "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/submissions/intermediates/7a39cd0d-2c6e-47a3-b9c3-8fc39defe886/BeaglePhasing/1f1dcee8-8f1e-4f9c-b8cb-c772a7e794f9/call-RunBeagle/shard-0/aou-anvil.sharded.par1_00.vcf.gz",
+    "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/submissions/intermediates/7a39cd0d-2c6e-47a3-b9c3-8fc39defe886/BeaglePhasing/1f1dcee8-8f1e-4f9c-b8cb-c772a7e794f9/call-RunBeagle/shard-1/attempt-2/aou-anvil.sharded.par1_01.vcf.gz",
+    "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/submissions/intermediates/7a39cd0d-2c6e-47a3-b9c3-8fc39defe886/BeaglePhasing/1f1dcee8-8f1e-4f9c-b8cb-c772a7e794f9/call-RunBeagle/shard-2/aou-anvil.sharded.par1_02.vcf.gz",
+    "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/submissions/intermediates/7a39cd0d-2c6e-47a3-b9c3-8fc39defe886/BeaglePhasing/1f1dcee8-8f1e-4f9c-b8cb-c772a7e794f9/call-RunBeagle/shard-3/aou-anvil.sharded.nonpar_00.vcf.gz",
+    "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/submissions/intermediates/7a39cd0d-2c6e-47a3-b9c3-8fc39defe886/BeaglePhasing/1f1dcee8-8f1e-4f9c-b8cb-c772a7e794f9/call-RunBeagle/shard-4/aou-anvil.sharded.nonpar_01.vcf.gz"
+  ],
+  "BeaglePhasing.ligate_jar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/ligate.jar",
+  "BeaglePhasing.reshape_threads": 16,
+  "BeaglePhasing.ReshapeSampleChunk.memory_mb": 16000,
+  "BeaglePhasing.RunBref3.machine_type": "c3d-highmem-30",
+  "BeaglePhasing.RunBref3.cpu": 30,
+  "BeaglePhasing.RunBref3.memory_gb": 240,
+  "BeaglePhasing.long_task_preemptible_tries": 3
+}

@@ -91,6 +91,9 @@ workflow BeaglePhasing {
         File? reshape_map_nonpar
         File? reshape_map_par2
         Int reshape_sample_chunk_size = 50000
+        # The cut-and-paste steps work on pieces of the cores with at most this many
+        # sites each, so that they run as many short tasks. At most 999 pieces in all.
+        Int reshape_piece_markers = 100000
         Int reshape_generations = 8
         Int reshape_seed = 12345
         Int reshape_threads = 4
@@ -122,6 +125,9 @@ workflow BeaglePhasing {
         String prefix = "aou-anvil"
 
         Int preemptible_tries = 3
+        # bref3 and the index of a normalised VCF run for days on the whole chromosome
+        # and cannot resume, so by default they do not try preemptible VMs
+        Int long_task_preemptible_tries = 0
         # Beagle cannot resume, and large VMs are preempted often: one preemptible
         # attempt, then on-demand
         Int beagle_preemptible_tries = 1
@@ -160,9 +166,11 @@ workflow BeaglePhasing {
         }
     }
 
+    File sites_file = select_first([shard_sites, ExtractInputMarkers.markers_file])
+
     call PlanShards {
         input:
-            sites = select_first([shard_sites, ExtractInputMarkers.markers_file]),
+            sites = sites_file,
             region_names = selected_names,
             region_intervals = selected_intervals,
             region_maps = selected_maps,
@@ -360,7 +368,7 @@ workflow BeaglePhasing {
                 bref3_jar = bref3_jar,
                 chrom = chrom,
                 prefix = prefix,
-                preemptibles = preemptible_tries
+                preemptibles = long_task_preemptible_tries
         }
 
         call ExtractMarkers {
@@ -374,7 +382,7 @@ workflow BeaglePhasing {
         call IndexVcf as IndexNormalizedVcf {
             input:
                 vcf = ConcatChunks.output_vcf,
-                preemptibles = preemptible_tries
+                preemptibles = long_task_preemptible_tries
         }
     }
 
@@ -385,25 +393,60 @@ workflow BeaglePhasing {
     Array[File] reshape_map_par2_list = select_all([reshape_map_par2])
 
     if (run_reshape) {
-        # Each core into sample chunks: one decompression, one cut per chunk
+        # Cut every core into pieces by block copy
+        call PlanPieces {
+            input:
+                sites = sites_file,
+                piece_markers = reshape_piece_markers,
+                shard_names = shard_names,
+                shard_cores = shard_cores,
+                shard_regions = shard_regions,
+                prefix = prefix + "." + chrom,
+                preemptibles = preemptible_tries
+        }
         scatter (i in range(length(shard_names))) {
+            call ExtractRegions as ExtractPieces {
+                input:
+                    input_vcf = LigateApply.core_vcf[i],
+                    region_names = PlanPieces.names_by_core[i],
+                    region_intervals = PlanPieces.intervals_by_core[i],
+                    prefix = prefix + ".piece",
+                    preemptibles = preemptible_tries
+            }
+        }
+        # One entry per piece, in genomic order
+        Array[File] pieces = flatten(ExtractPieces.region_vcfs)
+        Array[String] piece_names = PlanPieces.piece_names
+        Array[String] piece_intervals = PlanPieces.piece_intervals
+        Array[String] piece_regions = PlanPieces.piece_regions
+
+        # Each piece into sample chunks: one decompression, one cut per chunk
+        scatter (p in range(length(pieces))) {
             call CutSampleColumns {
                 input:
-                    vcf = LigateApply.core_vcf[i],
+                    vcf = pieces[p],
                     sample_chunk_size = reshape_sample_chunk_size,
                     docker = text_tools_docker,
                     preemptibles = preemptible_tries
             }
         }
+        # The pieces must hold exactly the records of the cores
+        call CheckRecordCounts {
+            input:
+                expected = LigateApply.n_records,
+                found = CutSampleColumns.n_records,
+                what = "ligated cores and their pieces",
+                preemptibles = preemptible_tries
+        }
         Array[Array[File]] columns_by_chunk = transpose(CutSampleColumns.column_vcfs)
 
         # Each sample chunk: join its pieces along every region, shuffle each region
-        # with that region's map, then cut the result back to the shard cores
+        # with that region's map, then cut the result back to the same pieces
         scatter (j in range(length(columns_by_chunk))) {
             call ConcatByRegion {
                 input:
                     vcfs = columns_by_chunk[j],
-                    shard_regions = shard_regions,
+                    shard_regions = piece_regions,
                     preemptibles = preemptible_tries
             }
             call ReshapeSampleChunk {
@@ -429,21 +472,21 @@ workflow BeaglePhasing {
             call ExtractRegions as SplitReshaped {
                 input:
                     input_vcf = ConcatReshapedRegions.merged_vcf,
-                    region_names = shard_names,
-                    region_intervals = shard_cores,
+                    region_names = piece_names,
+                    region_intervals = piece_intervals,
                     prefix = "reshaped.sample_chunk_" + j,
                     preemptibles = preemptible_tries
             }
         }
-        Array[Array[File]] reshaped_by_shard = transpose(SplitReshaped.region_vcfs)
+        Array[Array[File]] reshaped_by_piece = transpose(SplitReshaped.region_vcfs)
 
-        # Each core: paste the sample chunks back side by side
-        scatter (i in range(length(shard_names))) {
+        # Each piece: paste the sample chunks back side by side
+        scatter (p in range(length(pieces))) {
             call PasteSampleColumns {
                 input:
-                    vcfs = reshaped_by_shard[i],
-                    expected_records = LigateApply.n_records[i],
-                    output_vcf_name = prefix + ".reshaped." + shard_names[i] + ".core.vcf.gz",
+                    vcfs = reshaped_by_piece[p],
+                    expected_records = CutSampleColumns.n_records[p],
+                    output_vcf_name = prefix + ".reshaped." + piece_names[p] + ".vcf.gz",
                     docker = text_tools_docker,
                     preemptibles = preemptible_tries
             }
@@ -502,7 +545,7 @@ workflow BeaglePhasing {
                 bref3_jar = bref3_jar,
                 chrom = chrom,
                 prefix = prefix + ".reshaped",
-                preemptibles = preemptible_tries
+                preemptibles = long_task_preemptible_tries
         }
 
         call ExtractMarkers as ExtractMarkersReshaped {
@@ -516,7 +559,7 @@ workflow BeaglePhasing {
         call IndexVcf as IndexNormalizedVcfReshaped {
             input:
                 vcf = ConcatChunksReshaped.output_vcf,
-                preemptibles = preemptible_tries
+                preemptibles = long_task_preemptible_tries
         }
     }
 
@@ -536,8 +579,9 @@ workflow BeaglePhasing {
         File? reshaped_normalized_vcf_tbi = IndexNormalizedVcfReshaped.vcf_tbi
         File? reshaped_bref3_out = RunBref3Reshaped.bref3_file
         File? reshaped_markers_out = ExtractMarkersReshaped.markers_file
-        # Reshaped phased VCF before normalisation
+        # Reshaped phased VCF before normalisation, and the pieces it was cut and pasted in
         File? reshaped_phased_vcf = ConcatReshaped.merged_vcf
+        File? reshape_piece_plan = PlanPieces.plan
 
         # Ligated phased VCF, before normalisation
         File phased_vcf = ConcatVcfs.merged_vcf
@@ -2058,6 +2102,183 @@ task LigateApply {
 # Reshape
 # ---------------------------------------------------------------------------
 
+# Cut each shard core into pieces of at most piece_markers sites (plan_pieces.py).
+task PlanPieces {
+    input {
+        File sites
+        Int piece_markers
+        Array[String] shard_names
+        Array[String] shard_cores
+        Array[String] shard_regions
+        String prefix
+
+        Int memory_gb = 16
+        Int cpu = 2
+        Int disk_size_gb = ceil(size(sites, "GB") * 2) + 20
+        Int preemptibles
+    }
+
+    command <<<
+        set -euo pipefail
+
+        cat > plan_pieces.py << 'PYEOF'
+        #!/usr/bin/env python3
+        # Cut each shard core into pieces of at most PIECE_MARKERS sites, for the Reshape
+        # cut-and-paste steps. Pieces tile their core exactly: the first starts at the core's
+        # start, the last ends at its end, and each ends at a site position with the next one
+        # starting one base later. Sites at the same position always stay together.
+        #
+        # Usage: plan_pieces.py SITES PIECE_MARKERS NAMES CORES REGIONS OUT_PREFIX
+        #   SITES    the site list the shards were planned from (see plan_shards.py)
+        #   NAMES, CORES, REGIONS   one line per shard: its name, core (chrom:start-end), region
+        # Writes OUT_PREFIX.names.txt, .intervals.txt, .regions.txt (one line per piece, in
+        # genomic order), OUT_PREFIX.names_by_core.tsv and .intervals_by_core.tsv (one row per
+        # shard) and OUT_PREFIX.plan.tsv.
+        import bisect
+        import gzip
+        import sys
+        from array import array
+
+        MAX_PIECES = 999      # ExtractRegions numbers its outputs with three digits
+
+
+        def read_sites(path):
+            pos = array("q")
+            with open(path, "rb") as probe:
+                gz = probe.read(2) == b"\x1f\x8b"
+            opener = gzip.open if gz else open
+            with opener(path, "rb") as f:
+                for line in f:
+                    if not line.strip() or line[:1] == b"#":
+                        continue
+                    fields = line.split(None, 2)
+                    pos.append(int(fields[1] if len(fields) > 1 and not fields[0].isdigit() else fields[0]))
+            for i in range(1, len(pos)):
+                if pos[i] < pos[i - 1]:
+                    raise SystemExit("%s is not sorted by position (line %d)" % (path, i + 1))
+            return pos
+
+
+        def cut_core(pos, start, end, piece_markers):
+            """Return [(piece_start, piece_end, n_sites)] tiling [start, end]."""
+            lo, hi = bisect.bisect_left(pos, start), bisect.bisect_right(pos, end)
+            n = hi - lo
+            m = max(1, -(-n // piece_markers))
+            cuts = []
+            for t in range(1, m):
+                c = lo + (t * n) // m
+                while c < hi and pos[c] == pos[c - 1]:      # keep equal positions together
+                    c += 1
+                if c < hi and (not cuts or c > cuts[-1]):
+                    cuts.append(c)
+            out, first, begin = [], lo, start
+            for c in cuts + [hi]:
+                stop = end if c == hi else pos[c - 1]
+                out.append((begin, stop, c - first))
+                first, begin = c, stop + 1
+            return out
+
+
+        def main():
+            sites, piece_markers, names_f, cores_f, regions_f, out = sys.argv[1:7]
+            piece_markers = int(piece_markers)
+            if piece_markers < 1:
+                raise SystemExit("PIECE_MARKERS must be positive")
+            names = open(names_f).read().split()
+            cores = open(cores_f).read().split()
+            regions = open(regions_f).read().split()
+            if not (len(names) == len(cores) == len(regions)):
+                raise SystemExit("shard names, cores and regions differ in length")
+            pos = read_sites(sites)
+            flat, by_core = [], []
+            for name, core, region in zip(names, cores, regions):
+                chrom, span = core.rsplit(":", 1)
+                start, end = (int(x) for x in span.split("-"))
+                row = []
+                for t, (a, b, n) in enumerate(cut_core(pos, start, end, piece_markers)):
+                    piece = ("%s_p%03d" % (name, t), "%s:%d-%d" % (chrom, a, b), region, name, n)
+                    flat.append(piece)
+                    row.append(piece)
+                by_core.append(row)
+            if len(flat) > MAX_PIECES:
+                raise SystemExit("%d pieces; at most %d are supported: raise the piece size" % (len(flat), MAX_PIECES))
+            for key, col in (("names", 0), ("intervals", 1), ("regions", 2)):
+                with open("%s.%s.txt" % (out, key), "w") as f:
+                    f.write("".join(p[col] + "\n" for p in flat))
+            for key, col in (("names_by_core", 0), ("intervals_by_core", 1)):
+                with open("%s.%s.tsv" % (out, key), "w") as f:
+                    f.write("".join("\t".join(p[col] for p in row) + "\n" for row in by_core))
+            with open(out + ".plan.tsv", "w") as f:
+                f.write("piece\tinterval\tregion\tshard\tsites\n")
+                f.write("".join("%s\t%s\t%s\t%s\t%d\n" % p for p in flat))
+            sys.stderr.write("%d pieces in %d cores; largest %d sites\n" % (len(flat), len(names), max(p[4] for p in flat)))
+
+
+        if __name__ == "__main__":
+            main()
+        PYEOF
+
+        python3 plan_pieces.py ~{sites} ~{piece_markers} ~{write_lines(shard_names)} \
+            ~{write_lines(shard_cores)} ~{write_lines(shard_regions)} pieces
+        mv pieces.plan.tsv ~{prefix}.piece_plan.tsv
+    >>>
+
+    output {
+        Array[String] piece_names = read_lines("pieces.names.txt")
+        Array[String] piece_intervals = read_lines("pieces.intervals.txt")
+        Array[String] piece_regions = read_lines("pieces.regions.txt")
+        # One row per shard
+        Array[Array[String]] names_by_core = read_tsv("pieces.names_by_core.tsv")
+        Array[Array[String]] intervals_by_core = read_tsv("pieces.intervals_by_core.tsv")
+        File plan = "~{prefix}.piece_plan.tsv"
+    }
+
+    runtime {
+        docker: "us.gcr.io/broad-gotc-prod/bcftools-vcftools:2.0.0-1.24-0.1.17-1784569943"
+        memory: memory_gb + " GB"
+        cpu: cpu
+        disks: "local-disk " + disk_size_gb + " SSD"
+        preemptible: preemptibles
+    }
+}
+
+# Fail unless two lists of record counts have the same total.
+task CheckRecordCounts {
+    input {
+        Array[Int] expected
+        Array[Int] found
+        String what
+        Int preemptibles
+    }
+
+    command <<<
+        set -euo pipefail
+
+        A=0
+        for n in ~{sep=" " expected}; do A=$((A + n)); done
+        B=0
+        for n in ~{sep=" " found}; do B=$((B + n)); done
+        if [ "$A" -ne "$B" ]; then
+            echo "record counts differ between ~{what}: $A and $B" >&2
+            exit 1
+        fi
+        echo "~{what}: $A records in both" >&2
+        echo "$A" > total.txt
+    >>>
+
+    output {
+        Int total = read_int("total.txt")
+    }
+
+    runtime {
+        docker: "us.gcr.io/broad-gotc-prod/bcftools-vcftools:2.0.0-1.24-0.1.17-1784569943"
+        memory: "2 GB"
+        cpu: 1
+        disks: "local-disk 10 SSD"
+        preemptible: preemptibles
+    }
+}
+
 # Cut one VCF into sample chunks: columns 1-9 plus sample_chunk_size sample
 # columns each. The file is decompressed once and fed to one cut per chunk.
 task CutSampleColumns {
@@ -2103,6 +2324,12 @@ task CutSampleColumns {
             PIDS+=($!)
         done
 
+        # one more reader counts the records
+        mkfifo fifo_count
+        FIFOS+=("fifo_count")
+        ( LC_ALL=C grep -vc '^#' < fifo_count > n_records.txt || true ) &
+        PIDS+=($!)
+
         bgzip -dc -@ 4 ~{vcf} | tee "${FIFOS[@]}" > /dev/null
 
         for pid in "${PIDS[@]}"; do
@@ -2110,12 +2337,14 @@ task CutSampleColumns {
         done
         rm -f "${FIFOS[@]}"
         ls -l columns_*.vcf.gz >&2
+        echo "$(cat n_records.txt) records" >&2
     >>>
 
     output {
         # In sample order; the zero-padded index keeps glob in that order
         Array[File] column_vcfs = glob("columns_*.vcf.gz")
         Int n_samples = read_int("n_samples.txt")
+        Int n_records = read_int("n_records.txt")
     }
 
     runtime {
