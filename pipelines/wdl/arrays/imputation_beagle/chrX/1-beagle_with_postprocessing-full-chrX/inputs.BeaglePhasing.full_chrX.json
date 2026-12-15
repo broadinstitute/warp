@@ -15,5 +15,11 @@
   "BeaglePhasing.reshape_map_nonpar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX.b38.gmap",
   "BeaglePhasing.reshape_map_par2": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/chrX_par2.b38.gmap",
   "BeaglePhasing.beagle_preemptible_tries": 0,
-  "BeaglePhasing.ligate_jar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/ligate.jar"
+  "BeaglePhasing.ligate_jar": "gs://fc-secure-6e8dde96-a72b-47ce-af63-92cadc8fb754/slee/beagle_phasing_full_chrX/ligate.jar",
+  "BeaglePhasing.RunBref3.machine_type": "c3d-highmem-30",
+  "BeaglePhasing.RunBref3.cpu": 30,
+  "BeaglePhasing.RunBref3.memory_gb": 240,
+  "BeaglePhasing.RunBref3Reshaped.machine_type": "c3d-highmem-30",
+  "BeaglePhasing.RunBref3Reshaped.cpu": 30,
+  "BeaglePhasing.RunBref3Reshaped.memory_gb": 240
 }
