@@ -1,3 +1,13 @@
+# 1.1.5
+2026-11-23 (Date of Last Commit)
+
+* Fixed an erroneous assignment of `vcf_idxs_in` that used `vcfs_or_bcfs_fofn` instead of `vcf_or_bcf_idxs_fofn` in MultilevelHierarchicallyPasteVcfsStreaming
+
+# 1.1.4
+2026-10-30 (Date of Last Commit)
+
+* Set `maxRetries` to 1 in `MergeVcfs` task in `MultilevelHierarchicallyPasteVcfsStreaming` subworkflow and in manifest tasks
+
 # 1.1.3
 2026-10-19 (Date of Last Commit)
 

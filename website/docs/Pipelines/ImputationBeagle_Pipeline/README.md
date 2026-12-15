@@ -63,8 +63,11 @@ For examples of how to specify each input in a configuration file, see the [exam
 | `ubuntu_docker` | Docker image used for dictionary/utility tasks; default `us.gcr.io/broad-dsde-methods/ubuntu:20.04`. | `String` |
 | `error_count_override` | Optional override for QC failure count; set to `0` to continue despite failed chunks. | `Int?` |
 | `beagle_cpu` | Beagle CPU count for phase/impute tasks; default `8`. | `Int` |
-| `beagle_phase_memory_in_gb` | Memory for Beagle phase step; default `40`. | `Int` |
-| `beagle_impute_memory_in_gb` | Memory for Beagle impute step; default `45`. | `Int` |
+| `beagle_phase_initial_machine_type` | Machine type for the first attempt of the Beagle phase step; default `c3d-standard-8` (8 CPU, 32 GB). | `String` |
+| `beagle_phase_retry_machine_type` | Machine type used when the phase step is retried after a failure (such as out-of-memory); default `c3d-highmem-8` (8 CPU, 64 GB). | `String` |
+| `beagle_impute_initial_machine_type` | Machine type for the first attempt of the Beagle impute step; default `c3d-standard-8`. | `String` |
+| `beagle_impute_retry_machine_type` | Machine type for the single WDL retry of the Beagle impute step after an allowed nonzero exit code; default `c3d-highmem-8`. | `String` |
+| `beagle_allowed_return_codes` | Accepted exit codes for initial Beagle phase/impute attempts; default `[0, 137]`. Keep `0` for successful attempts. An accepted nonzero code triggers one WDL retry on the corresponding retry machine; other nonzero codes fail without reaching that retry. Retry attempts accept only `0`. | `Array[Int]` |
 | `merge_sample_chunks_vcfs_with_paste_preemptible_sample_cutoff` | Sample-count cutoff for setting `preemptible = 0` on `MergeSampleChunksVcfsWithPaste`; default `10000`. | `Int` |
 | `recompute_dr2_and_af_from_chunks_preemptible_sample_cutoff` | Sample-count cutoff for setting `preemptible = 0` on `RecomputeDR2AndAfFromChunks`; default `30000`. | `Int` |
 | `reannotate_dr2_and_af_preemptible_sample_cutoff` | Sample-count cutoff for setting `preemptible = 0` on `ReannotateDR2AndAF`; default `4000`. | `Int` |

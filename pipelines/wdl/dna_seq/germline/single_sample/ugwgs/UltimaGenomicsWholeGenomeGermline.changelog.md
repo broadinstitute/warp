@@ -1,3 +1,9 @@
+# 1.3.0
+2026-12-09 (Date of Last Commit)
+
+* Updated the GCP GATK Docker image used by the imported ReblockGVCF workflow for compatibility with gVCFs produced by newer versions of DRAGEN. The new image changes the chrM output only for DRAGEN gVCFs that report SQ instead of GQ and PL, so the outputs of this pipeline, whose gVCFs are not produced by DRAGEN, are not expected to change
+* Updated the shared ValidateVCF and Reblock tasks to expose configurable disk_size and preemptible_tries inputs; no functional impact on this pipeline's outputs
+
 # 1.2.2
 2026-01-29 (Date of Last Commit)
 

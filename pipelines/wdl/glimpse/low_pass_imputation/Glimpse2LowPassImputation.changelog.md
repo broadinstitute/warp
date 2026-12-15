@@ -1,3 +1,20 @@
+# 2.2.0
+2026-12-08 (Date of Last Commit)
+
+* Use predefined machine types with WDL-implemented retry for Phase task specified by VM tier input
+
+# 2.1.3
+2026-12-02 (Date of Last Commit)
+
+* Updates to imported pipeline versions, no change in pipeline behavior
+* Remove unused input to batch pipeline
+
+# 2.1.2
+2026-10-27 (Date of Last Commit)
+
+* Scatter and streamline postprocessing tasks
+* Set `maxRetries` >= 1 for all tasks
+
 # 2.1.1
 2026-10-19 (Date of Last Commit)
 
