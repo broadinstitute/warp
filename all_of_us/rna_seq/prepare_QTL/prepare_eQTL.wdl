@@ -50,7 +50,7 @@ workflow eQTLPrepareData {
         Int num_threads 
         
     }
-    String pipeline_version = "aou_9.0.0" 
+    String pipeline_version = "aou_9.1.0" 
     
     call eqtl_prepare_expression {
         input:
