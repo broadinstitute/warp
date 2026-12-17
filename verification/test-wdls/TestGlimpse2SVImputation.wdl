@@ -33,6 +33,10 @@ workflow TestGlimpse2SVImputation {
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
 
+        Array[MachineTier]? glimpse_phase_machine_tiers
+        Int? glimpse_phase_oom_retry_tier_step
+        Array[Int]? glimpse_phase_allowed_return_codes
+
         # inputs for PopAndMarginalizeCollisions
         File pop_glimpse2_panel_resources_json
 
