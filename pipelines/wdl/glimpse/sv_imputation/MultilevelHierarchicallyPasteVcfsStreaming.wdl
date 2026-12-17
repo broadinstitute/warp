@@ -5,8 +5,8 @@ import "../../../../tasks/wdl/Glimpse2SVImputationTasks.wdl" as Glimpse2SVImputa
 # NOTE: We assume we are merging squared-off single-sample VCFs (enforced by checking that the number of records in each VCF is identical when localizing shards with bcftools view)
 
 workflow MultilevelHierarchicallyMergeVcfs {
-    # if this changes, update the multi_level_paste_pipeline_version value in PreprocessPLsGVCF.wdl
-    String pipeline_version = "1.0.2"
+    # if this changes, update the multilevel_merge_pipeline_version value in PreprocessPLsGVCF.wdl and Glimpse2SVImputation.wdl
+    String pipeline_version = "1.0.7"
 
     input {
         Array[String]? vcfs_or_bcfs_array
@@ -25,7 +25,7 @@ workflow MultilevelHierarchicallyMergeVcfs {
     }
 
     Array[String] vcfs_in = if defined(vcfs_or_bcfs_array) then select_first([vcfs_or_bcfs_array]) else read_lines(select_first([vcfs_or_bcfs_fofn]))
-    Array[String] vcf_idxs_in = if defined(vcf_or_bcf_idxs_array) then select_first([vcf_or_bcf_idxs_array]) else read_lines(select_first([vcfs_or_bcfs_fofn]))
+    Array[String] vcf_idxs_in = if defined(vcf_or_bcf_idxs_array) then select_first([vcf_or_bcf_idxs_array]) else read_lines(select_first([vcf_or_bcf_idxs_fofn]))
 
     call CreateBatches as L0_Batches {
         input:
@@ -174,7 +174,7 @@ task CreateBatches {
     }
 
     command <<<
-        set -euox pipefail
+        set -euxo pipefail
 
         # Split with -a 4 guarantees strict alphanumeric ordering up to 456,976 batches
         cat ~{write_lines(vcfs_or_bcfs)} | split -a 4 -l ~{batch_size} - vcf_batch_
@@ -228,14 +228,17 @@ task MergeVcfs {
     Int disk_gb = if length(vcfs_or_bcfs_localize) > 0 then ceil(2.1*size(vcfs_or_bcfs_localize, "GiB")) + 10 else ceil(1.1*size(vcfs_or_bcfs_stream, "GiB")) + 10
 
     command <<<
-        set -euox pipefail
+        set -euxo pipefail
 
         if [ ~{length(vcfs_or_bcfs_localize)} -gt 0 ]; then
             echo "Localizing files natively via Cromwell..."
             cat ~{write_lines(vcfs_or_bcfs_localize)} > merge_list.txt
         else
             echo "Slice-and-downloading regions via bcftools view..."
+            # fetch the access token with command tracing off, so that it is not written to the task log
+            set +x
             export GCS_OAUTH_TOKEN=$(gcloud auth application-default print-access-token)
+            set -x
 
             mkdir -p localized_subsets
 
@@ -247,7 +250,7 @@ task MergeVcfs {
 
             # Prepend the line number (NR) using awk, separated by a pipe, and pass to xargs
             awk '{print NR"|"$0}' remote_list.txt | xargs -P ~{cpu} -I {} bash -c '
-                set -euox pipefail
+                set -euxo pipefail
 
                 # Split the line number and the URL
                 IFS="|" read -r LINE_NUM URL <<< "{}"
@@ -341,7 +344,7 @@ task MergeVcfs {
         disk_gb:            disk_gb,
         disk_type:          "SSD",
         preemptible_tries:  3,
-        max_retries:        0,
+        max_retries:        1,
         docker:             "us.gcr.io/broad-gotc-prod/sv-imputation-rust-tools:1.1.0-243ccdd-1790181847"
     }
     RuntimeAttr runtime_attr = select_first([runtime_attr_override, default_attr])

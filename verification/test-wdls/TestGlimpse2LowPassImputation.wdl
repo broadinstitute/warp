@@ -20,10 +20,15 @@ workflow TestGlimpse2LowPassImputation {
 
         Int? glimpse_phase_cpu_override
 
+        Array[MachineTier]? glimpse_phase_machine_tiers
+        Int? glimpse_phase_oom_retry_tier_step
+        Array[Int]? glimpse_phase_allowed_return_codes
 
         File fasta
         File fasta_index
         String output_basename
+
+        Float? raf_censoring_threshold
         Float? info_filter_for_inclusion
 
         File ref_dict
@@ -51,6 +56,7 @@ workflow TestGlimpse2LowPassImputation {
         sample_batch_size = sample_batch_size,
         glimpse_phase_cpu_override = glimpse_phase_cpu_override,
         output_basename = output_basename,
+        raf_censoring_threshold = raf_censoring_threshold,
         info_filter_for_inclusion = info_filter_for_inclusion,
     }
 
