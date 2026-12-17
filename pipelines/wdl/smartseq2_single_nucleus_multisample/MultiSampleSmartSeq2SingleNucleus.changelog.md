@@ -1,3 +1,8 @@
+# 2.2.10
+2026-12-17 (Date of Last Commit)
+
+* No functional impact; version bump only for the shared CheckInputs.wdl edit (this pipeline uses checkInputArrays, not the modified checkOptimusInput task)
+
 # 2.2.9
 2026-09-16 (Date of Last Commit)
 

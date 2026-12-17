@@ -1,3 +1,8 @@
+# 3.6.10
+2026-12-17 (Date of Last Commit)
+
+* No functional impact; version bump only for the shared CheckInputs.wdl edit (SlideSeq imports the file but does not call the modified checkOptimusInput task)
+
 # 3.6.9
 2026-09-16 (Date of Last Commit)
 

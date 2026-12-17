@@ -95,7 +95,7 @@ task checkOptimusInput {
     if [[ ! ("~{counting_mode}" == "sc_rna" || "~{counting_mode}" == "sn_rna") ]]
     then
       pass="false"
-      echo "ERROR: Invalid value \"${counting_mode}\" for input \"counting_mode\""
+      echo "ERROR: Invalid value \"~{counting_mode}\" for input \"counting_mode\""
     fi
 
     if [[ ! ("~{star_strand_mode}" == "Forward" || "~{star_strand_mode}" == "Reverse" || "~{star_strand_mode}" == "Unstranded") ]]
@@ -104,13 +104,9 @@ task checkOptimusInput {
       echo "ERROR: Invalid value \"~{star_strand_mode}\" for input \"star_strand_mode\". Should be Forward, Reverse, or Unstranded."
     fi
 
-    if [[ ~{force_no_check} == "true" ]]
-    then
-       echo "force_no_check is set: Ignoring input checks"
-       exit 0;
-    fi
-
-    # Check for chemistry version to produce read structure and whitelist
+    # Check for chemistry version to produce read structure and whitelist.
+    # This runs before the force_no_check exit because the task outputs read
+    # whitelist.txt and read_struct.txt, so both files must exist either way.
     if [[ ~{tenx_chemistry_version} == 2 ]]
       then
       WHITELIST="~{whitelist_v2}"
@@ -146,7 +142,15 @@ task checkOptimusInput {
       pass="false"
       echo "ERROR: Chemistry version must be 2, 3, or 4"
     fi
-    
+
+    if [[ ~{force_no_check} == "true" ]]
+    then
+       echo "force_no_check is set: Ignoring input checks"
+       exit 0;
+    fi
+
+    # Read 1 length check. There is no else branch: a failure from an earlier
+    # check must stand, so this block can only set pass to false.
     if [[ ~{tenx_chemistry_version} == 2 && $COUNT != 26 && ~{ignore_r1_read_length} == "false" ]]
       then
       pass="false"
@@ -159,8 +163,6 @@ task checkOptimusInput {
       then
       pass="false"
       echo "Read1 FASTQ does not match v4 chemistry; to override set ignore_r1_read_length to true"
-    else
-      pass="true"
     fi
 
 

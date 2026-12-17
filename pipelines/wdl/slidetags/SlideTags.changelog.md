@@ -1,3 +1,8 @@
+# 2.0.5
+2026-12-17 (Date of Last Commit)
+
+* Updated the Optimus workflow to 9.3.1, which fixes its input checks: an invalid counting_mode or star_strand_mode now fails the run at the input check instead of being accepted, and force_no_check = true no longer fails the run. Runs with valid inputs are unaffected
+
 # 2.0.4
 2026-10-08 (Date of Last Commit)
 
