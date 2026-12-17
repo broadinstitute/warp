@@ -11,7 +11,7 @@
 # 3.6.8
 2026-07-10 (Date of Last Commit)
 
-* No functional impact; version bump only for the shared `CheckInputs.wdl` edit (SlideSeq imports the file but does not call the modified `checkOptimusInput` task)
+* No functional impact; version bump only for the shared CheckInputs.wdl edit (SlideSeq imports the file but does not call the modified checkOptimusInput task)
 
 # 3.6.7
 2026-05-15 (Date of Last Commit)
@@ -21,11 +21,11 @@
 # 3.6.6
 2026-04-02 (Date of Last Commit)
 
-* Removed the Optimus `count_exons` parameter from the Optimus pipeline (Optimus v9.0.0). The `STARsoloFastqSlideSeq` task used by SlideSeq is unaffected and retains its existing behavior.
+* Removed the Optimus count_exons parameter from the Optimus pipeline (Optimus v9.0.0). The STARsoloFastqSlideSeq task used by SlideSeq is unaffected and retains its existing behavior.
 
-* Refactored `STARsoloFastqSlideSeq` to receive `umi_len`, `cb_len`, and `solo_features` as inputs (computed at the workflow level via the new `ParseReadStructure` task) rather than parsing the read structure and computing the soloFeatures string in bash. Pipeline outputs are unchanged.
+* Refactored STARsoloFastqSlideSeq to receive umi_len, cb_len, and solo_features as inputs (computed at the workflow level via the new ParseReadStructure task) rather than parsing the read structure and computing the soloFeatures string in bash. Pipeline outputs are unchanged.
 
-* Replaced internal  `Boolean? count_exons` in `STARsoloFastqSlideSeq` with `String exon_solo_directory`; the workflow now passes a pre-computed directory path instead of a boolean, eliminating boolean logic from the task body. Pipeline inputs and outputs are unchanged.
+* Replaced internal  Boolean? count_exons in STARsoloFastqSlideSeq with String exon_solo_directory; the workflow now passes a pre-computed directory path instead of a boolean, eliminating boolean logic from the task body. Pipeline inputs and outputs are unchanged.
 
 2026-04-21 (Date of Last Commit)
 
