@@ -4,6 +4,7 @@
 * Fixed the checkOptimusInput task so that every failed input check fails the task. The Read 1 length check reset the result to pass, so an invalid counting_mode, star_strand_mode or tenx_chemistry_subversion was accepted, and an invalid tenx_chemistry_subversion produced an empty whitelist. Runs with valid inputs are unaffected
 * Fixed force_no_check = true, which always failed the checkOptimusInput task because the task exited before writing the whitelist and read structure files that its outputs read
 * Fixed the invalid counting_mode error message so it prints the value supplied
+* Deprecated the read_struct input, which no task reads, so setting it has no effect; it will be removed in a future major version
 
 # 9.3.0
 2026-10-08 (Date of Last Commit)
