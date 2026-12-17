@@ -14,10 +14,11 @@ workflow snm3C {
         File tarred_index_files
         File genome_fa
         File chromosome_sizes
-        # Reference .cz of every cytosine position in genome_fa, built with
-        # `czip build_ref -g <genome_fa>`. Must be built from the same genome_fa:
-        # mc_cov mode takes coordinates from it, and a mismatch decodes to the
-        # wrong positions silently. See the snM3C docs for reference_cz.
+        # Reference .cz of every cytosine position in genome_fa. Supplied as an
+        # input; the pipeline never builds one. Like tarred_index_files it has
+        # to correspond to genome_fa: mc_cov mode takes coordinates from it, and
+        # a mismatch decodes to the wrong positions silently. See the snM3C
+        # docs for reference_cz.
         File reference_cz
 
         String r1_adapter = "AGATCGGAAGAGCACACGTCTGAAC"
