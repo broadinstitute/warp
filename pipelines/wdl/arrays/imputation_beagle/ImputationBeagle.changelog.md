@@ -1,3 +1,37 @@
+# 5.0.0
+2026-12-02 (Date of Last Commit)
+
+### Breaking changes
+* Remove optional inputs `beagle_phase_memory_in_gb` and `beagle_impute_memory_in_gb`
+* Add optional inputs to define machine types to use with WDL-implemented retry for Phase and Impute tasks.
+
+### Additional changes
+* Use predefined machine types with WDL-implemented retry for Phase and Impute tasks.
+
+# 4.2.1
+2026-10-26 (Date of Last Commit)
+
+* Fixed incorrectly pasted header lines in MergeSampleChunksVcfsWithPaste.
+
+
+# 4.2.0
+2026-10-21 (Date of Last Commit)
+
+* Refactor batching strategy to batch by sample before position. Add new subworkflows `ImputationBeagleCheckChunks` and `ImputationBeagleBatch`.
+* Reduce memory use of the `AggregateDSandAPValuesChunked` task: per-sample columns are no longer copied and annotations are written incrementally. Output is unchanged.
+* Reduce memory use and runtime of the `AggregateChunkedDR2AndAF` task: each sample-chunk file is now streamed once and the aggregated annotations are written incrementally rather than accumulated for the whole contig. Output is unchanged.
+
+# 4.1.2
+2026-10-13 (Date of Last Commit)
+
+* UpdateHeader tasks now asks for more disk
+* Add workflow variables that control preemptibility of certain tasks based on sample number of the input
+
+# 4.1.1
+2026-10-01 (Date of Last Commit)
+
+* Update input_qc_version to `1.3.2` which makes `qc_messages` output an Optional output
+
 # 4.1.0
 2026-09-24 (Date of Last Commit)
 
