@@ -4,7 +4,6 @@ import "../../../tasks/wdl/StarAlign.wdl" as StarAlign
 import "../../../tasks/wdl/FastqProcessing.wdl" as FastqProcessing
 import "../../../tasks/wdl/Metrics.wdl" as Metrics
 import "../../../tasks/wdl/H5adUtils.wdl" as H5adUtils
-import "../../../tasks/wdl/CheckInputs.wdl" as OptimusInputChecks
 import "../../../tasks/wdl/MergeSortBam.wdl" as Merge
 import "../../../tasks/wdl/Utilities.wdl" as utils
 

@@ -16,7 +16,6 @@ on:
       - 'tasks/wdl/FastqProcessing.wdl'
       - 'tasks/wdl/Metrics.wdl'
       - 'tasks/wdl/H5adUtils.wdl'
-      - 'tasks/wdl/CheckInputs.wdl'
       - 'tasks/wdl/MergeSortBam.wdl'
       - 'tasks/wdl/Utilities.wdl'
       # verification WDL and its dependencies

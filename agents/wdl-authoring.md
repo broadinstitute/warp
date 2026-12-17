@@ -28,7 +28,7 @@ done
 
 A starting point only; `scripts/validate_release.sh` is authoritative (see [Cascading version bumps](../AGENTS.md#cascading-version-bumps)).
 
-- `tasks/wdl/CheckInputs.wdl` → **Optimus** (`checkOptimusInput`) + its wrappers **Multiome**, **PairedTag**, **SlideTags**; **MultiSampleSmartSeq2SingleNucleus** (`checkInputArrays`); **SlideSeq** imports it but calls nothing (→ "no functional impact").
+- `tasks/wdl/CheckInputs.wdl` → **Optimus** (`checkOptimusInput`) + its wrappers **Multiome**, **PairedTag**, **SlideTags**; **MultiSampleSmartSeq2SingleNucleus** (`checkInputArrays`).
 - `tasks/wdl/StarAlign.wdl` → **Optimus**, **SlideSeq**, **Multiome**, **PairedTag**, **SlideTags**, **MultiSampleSmartSeq2SingleNucleus**.
 - `tasks/wdl/Metrics.wdl` → most Skylab-origin pipelines.
 
