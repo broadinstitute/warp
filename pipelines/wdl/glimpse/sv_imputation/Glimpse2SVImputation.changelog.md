@@ -1,3 +1,40 @@
+# 1.2.0
+2026-12-08 (Date of Last Commit)
+
+* Use predefined machine types with WDL-implemented retry for Phase task specified by VM tier input
+* Update `batch_pipeline_version` to 1.1.0 and `multilevel_merge_pipeline_version` to 1.0.7, which stop the GCS access token from being written to task logs
+
+# 1.1.5
+2026-11-23 (Date of Last Commit)
+
+* Fixed an erroneous assignment of `vcf_idxs_in` that used `vcfs_or_bcfs_fofn` instead of `vcf_or_bcf_idxs_fofn` in MultilevelHierarchicallyPasteVcfsStreaming
+
+# 1.1.4
+2026-10-30 (Date of Last Commit)
+
+* Set `maxRetries` to 1 in `MergeVcfs` task in `MultilevelHierarchicallyPasteVcfsStreaming` subworkflow and in manifest tasks
+
+# 1.1.3
+2026-10-19 (Date of Last Commit)
+
+* Fix auxiliary WDL versions (QC, quota) to latest
+
+# 1.1.2
+2026-10-19 (Date of Last Commit)
+
+* Scatter and streamline postprocessing tasks
+
+# 1.1.1
+2026-10-19 (Date of Last Commit)
+
+* Update quota_consumed_version to `1.0.1` and input_qc_version to `1.0.4`, which add the `raf_censoring_threshold` input
+
+# 1.1.0
+2026-10-13 (Date of Last Commit)
+
+* Added censoring of `RAF` via removal when under threshold
+* Added clipping of `AF` and `INFO` to [0, 1] in `RecomputeAndAnnotate` to fix negative epsilons from floating-point math in the latter
+
 # 1.0.5
 2026-10-01 (Date of Last Commit)
 

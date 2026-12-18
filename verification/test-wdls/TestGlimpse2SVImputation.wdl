@@ -33,10 +33,15 @@ workflow TestGlimpse2SVImputation {
         # override for cpu used for glimpse phase task. Mostly used to set to 1 for determinism in testing, defaults to 4
         Int? glimpse_phase_cpu_override
 
+        Array[MachineTier]? glimpse_phase_machine_tiers
+        Int? glimpse_phase_oom_retry_tier_step
+        Array[Int]? glimpse_phase_allowed_return_codes
+
         # inputs for PopAndMarginalizeCollisions
         File pop_glimpse2_panel_resources_json
 
         Float? info_filter_for_inclusion
+        Float? raf_censoring_threshold
 
         String? glimpse2_docker
 
@@ -68,6 +73,7 @@ workflow TestGlimpse2SVImputation {
         extra_phase_args = extra_phase_args,
         glimpse_phase_cpu_override = glimpse_phase_cpu_override,
         pop_glimpse2_panel_resources_json = pop_glimpse2_panel_resources_json,
+        raf_censoring_threshold = raf_censoring_threshold,
         info_filter_for_inclusion = info_filter_for_inclusion,
         glimpse2_docker = glimpse2_docker,
     }

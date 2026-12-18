@@ -29,7 +29,7 @@ This workflow leverages Beagle's advanced algorithms for phasing and imputation 
 
 ### Inputs
 
-The Beagle workflow requires several essential inputs to perform genotype imputation effectively. These inputs include the source VCF data, reference materials for alignment and phasing, and configuration parameters that control the chunking strategy and processing behavior.
+The Beagle workflow takes several inputs to perform genotype imputation effectively. These inputs include the source VCF data, reference materials for alignment and phasing, and optional configuration parameters that control the chunking strategy and processing behavior.
 
 | Input                         | Description                                                              |
 |-------------------------------|--------------------------------------------------------------------------|
@@ -50,8 +50,10 @@ The Beagle workflow requires several essential inputs to perform genotype imputa
 | `ubuntu_docker`               | Ubuntu Docker image (default: us.gcr.io/broad-dsde-methods/ubuntu:20.04) |
 | `error_count_override`        | Optional override for error count threshold                              |
 | `beagle_cpu`                  | Number of cpus to use for Beagle Phase and Impute tasks (default: 8)     |
-| `beagle_phase_memory_in_gb`   | Memory, in GB, to use for Beagle Phase task (default: 40)                |
-| `beagle_impute_memory_in_gb`  | Memory, in GB, to use for Beagle Impute task (default: 45)               |
+| `beagle_phase_initial_machine_type`   | Machine type for first attempt of Beagle Phase task (default: c3d-standard-8)       |
+| `beagle_phase_retry_machine_type`     | Machine type for retry of Beagle Phase task (default: c3d-highmem-8)                |
+| `beagle_impute_initial_machine_type`  | Machine type for first attempt of Beagle Impute task (default: c3d-standard-8)      |
+| `beagle_impute_retry_machine_type`    | Machine type for retry of Beagle Impute task (default: c3d-highmem-8)               |
 
 ### Workflow Tasks
 
