@@ -4,7 +4,6 @@ import "../../../tasks/wdl/StarAlign.wdl" as StarAlign
 import "../../../tasks/wdl/FastqProcessing.wdl" as FastqProcessing
 import "../../../tasks/wdl/Metrics.wdl" as Metrics
 import "../../../tasks/wdl/H5adUtils.wdl" as H5adUtils
-import "../../../tasks/wdl/CheckInputs.wdl" as OptimusInputChecks
 import "../../../tasks/wdl/MergeSortBam.wdl" as Merge
 import "../../../tasks/wdl/Utilities.wdl" as utils
 
@@ -25,7 +24,7 @@ import "../../../tasks/wdl/Utilities.wdl" as utils
 
 workflow SlideSeq {
 
-    String pipeline_version = "3.6.9"
+    String pipeline_version = "3.6.10"
 
     input {
         Array[File] r1_fastq

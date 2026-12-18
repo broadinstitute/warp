@@ -1,10 +1,18 @@
+# 9.3.1
+2026-12-17 (Date of Last Commit)
+
+* Fixed the checkOptimusInput task so that every failed input check fails the task. The Read 1 length check reset the result to pass, so an invalid counting_mode, star_strand_mode or tenx_chemistry_subversion was accepted, and an invalid tenx_chemistry_subversion produced an empty whitelist. Runs with valid inputs are unaffected
+* Fixed force_no_check = true, which always failed the checkOptimusInput task because the task exited before writing the whitelist and read structure files that its outputs read
+* Fixed the invalid counting_mode error message so it prints the value supplied
+* Deprecated the read_struct input, which no task reads, so setting it has no effect; it will be removed in a future major version
+
 # 9.3.0
 2026-10-08 (Date of Last Commit)
 
-* Added optional `emptydrops_seed` input that makes emptyDrops p-values reproducible; unset (the default) keeps the existing nondeterministic behavior
+* Added optional emptydrops_seed input that makes emptyDrops p-values reproducible; unset (the default) keeps the existing nondeterministic behavior
 * Updated the RunEmptyDrops task to fail when npz2rds or emptyDrops fails, instead of reporting success after a failed step
-* Updated the empty-drops Docker image to add the `--seed` option to the emptyDrops wrapper; the image was rebuilt from scratch, so emptyDrops results may differ slightly from the previous image (no reprocessing needed)
-* Removed the unused `FastqProcessing` import
+* Updated the empty-drops Docker image to add the --seed option to the emptyDrops wrapper; the image was rebuilt from scratch, so emptyDrops results may differ slightly from the previous image (no reprocessing needed)
+* Removed the unused FastqProcessing import
 
 # 9.2.1
 2026-09-16 (Date of Last Commit)
@@ -14,26 +22,26 @@
 # 9.2.0
 2026-07-10 (Date of Last Commit)
 
-* Fixed v4 whitelist selection so an unspecified `tenx_chemistry_subversion` defaults to the `v4_TRU` (Cell Ranger v9.0+) whitelist, matching the documented behavior; only an explicit `"v4"` now selects the Cell Ranger v8.0/v8.0.1 whitelist
-* Made `checkOptimusInput` fail fast on an invalid `tenx_chemistry_subversion`: only `"v4"`, `"v4_TRU"`, or unspecified are accepted for v4 chemistry, and any other value now errors instead of silently selecting the v4_TRU whitelist
-* Surfaced the selected barcode whitelist as a new `whitelist_used` workflow output and added a `CompareStrings` verification (wired through TestOptimus/VerifyOptimus) so the selected whitelist can be regression-tested; this change is provenance-only and does not affect existing pipeline outputs
+* Fixed v4 whitelist selection so an unspecified tenx_chemistry_subversion defaults to the v4_TRU (Cell Ranger v9.0+) whitelist, matching the documented behavior; only an explicit "v4" now selects the Cell Ranger v8.0/v8.0.1 whitelist
+* Made checkOptimusInput fail fast on an invalid tenx_chemistry_subversion: only "v4", "v4_TRU", or unspecified are accepted for v4 chemistry, and any other value now errors instead of silently selecting the v4_TRU whitelist
+* Surfaced the selected barcode whitelist as a new whitelist_used workflow output and added a CompareStrings verification (wired through TestOptimus/VerifyOptimus) so the selected whitelist can be regression-tested; this change is provenance-only and does not affect existing pipeline outputs
 
 # 9.1.0
 2026-05-15 (Date of Last Commit)
 
-* Added native support for 10x 3' v4 (GEM-X) chemistry by accepting `tenx_chemistry_version = 4`; added `tenx_chemistry_subversion` input (`"v4"` for Cell Ranger v8.0/v8.0.1, `"v4_TRU"` for Cell Ranger v9.0+)
-* Added runtime check that `i1_fastq` is provided when `tenx_chemistry_version` is 4
-* Corrected barcode whitelist GCS paths to use the canonical `optimus_whitelists/` bucket prefix and fixed `febrary` → `february` typo in the v3 whitelist path
-* Removed all Azure cloud options (ACR docker prefixes, Azure whitelist URLs, Azure CellBender branch); `cloud_provider` input is retained and defaults to `"gcp"`
-* Added two v4 example input files: `human_v4_example.json` (Cell Ranger v8.0/v8.0.1) and `human_v4_TRU_example.json` (Cell Ranger v9.0+)
+* Added native support for 10x 3' v4 (GEM-X) chemistry by accepting tenx_chemistry_version = 4; added tenx_chemistry_subversion input ("v4" for Cell Ranger v8.0/v8.0.1, "v4_TRU" for Cell Ranger v9.0+)
+* Added runtime check that i1_fastq is provided when tenx_chemistry_version is 4
+* Corrected barcode whitelist GCS paths to use the canonical optimus_whitelists/ bucket prefix and fixed febrary → february typo in the v3 whitelist path
+* Removed all Azure cloud options (ACR docker prefixes, Azure whitelist URLs, Azure CellBender branch); cloud_provider input is retained and defaults to "gcp"
+* Added two v4 example input files: human_v4_example.json (Cell Ranger v8.0/v8.0.1) and human_v4_TRU_example.json (Cell Ranger v9.0+)
 * Added v4 chemistry documentation page to the WARP docs site
 
 # 9.0.0
 2026-04-02 (Date of Last Commit)
 
-* Removed the `count_exons` parameter and feature entirely; the previously-broken exon-counts layer is no longer produced. `sn_rna` mode now always emits a single whole-transcript count matrix (`GeneFull_Ex50pAS`)
+* Removed the count_exons parameter and feature entirely; the previously-broken exon-counts layer is no longer produced. sn_rna mode now always emits a single whole-transcript count matrix (GeneFull_Ex50pAS)
 
-* Refactored `STARsoloFastq` to compute STAR parameters (`umi_len`, `cb_len`, `solo_features`, `solo_directory`) at the workflow level rather than inside bash. The `chemistry` task input was replaced
+* Refactored STARsoloFastq to compute STAR parameters (umi_len, cb_len, solo_features, solo_directory) at the workflow level rather than inside bash. The chemistry task input was replaced
 # 8.0.7
 2026-04-21 (Date of Last Commit)
 
@@ -413,7 +421,7 @@
 # 5.4.0
 2022-04-06 (Date of Last Commit)
 
-* Updated the STARsoloFastq task in StarAlign.wdl to run STARsolo independently with \"Gene\" COUNTING_MODE when the Optimus input parameter `count_exons` is set to true.
+* Updated the STARsoloFastq task in StarAlign.wdl to run STARsolo independently with \"Gene\" COUNTING_MODE when the Optimus input parameter count_exons is set to true.
 * Updated the MergeStarOutput task in StarAlign.wdl to run an updated script for merging. The previous version included a bug where certain barcodes were getting zero counts after merging.
 * Changed the npz output names to include input_id as a prefix. All outputs are prefixed with input_id and are differentiated from run to run with different inputs.
 
@@ -587,7 +595,7 @@
 
 2020-09-28 (Date of Last Commit)
 
-* Refactored the pipeline to preprocess fastqs using the task `FastqProcessing`. Outputs are identical and the pipeline should be significantly faster
+* Refactored the pipeline to preprocess fastqs using the task FastqProcessing. Outputs are identical and the pipeline should be significantly faster
 
 # 4.0.0
 

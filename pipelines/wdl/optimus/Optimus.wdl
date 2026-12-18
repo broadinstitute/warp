@@ -53,7 +53,9 @@ workflow Optimus {
     # Whitelist is selected based on tenx_chemistry_version (and tenx_chemistry_subversion for v4)
     File whitelist = checkOptimusInput.whitelist_out
 
-    # read_structure is based on v2, v3, or v4 chemistry
+    # Deprecated: no task reads read_struct (STARsolo takes the barcode and UMI lengths from
+    # tenx_chemistry_version), so setting it has no effect. Kept only so that input JSONs that
+    # set it still run; remove it, and checkOptimusInput.read_struct_out, at the next major version.
     String read_struct = checkOptimusInput.read_struct_out
 
     # Emptydrops lower cutoff
@@ -81,7 +83,7 @@ workflow Optimus {
   }
 
   # Version of this pipeline
-  String pipeline_version = "9.3.0"
+  String pipeline_version = "9.3.1"
 
   # this is used to scatter matched [r1_fastq, r2_fastq, i1_fastq] arrays
   Array[Int] indices = range(length(r1_fastq))
@@ -128,6 +130,7 @@ workflow Optimus {
     tar_star_reference: "star genome reference"
     annotations_gtf: "gtf containing annotations for gene tagging (must match star reference)"
     whitelist: "10x genomics cell barcode allowlist"
+    read_struct: "Deprecated and unused: no task reads it, so setting it has no effect; it will be removed in a future major version"
     tenx_chemistry_version: "10X Genomics chemistry version: 2 (10 bp UMI), 3 (12 bp UMI), or 4 / GEM-X (12 bp UMI; requires i1_fastq)"
     tenx_chemistry_subversion: "For v4 chemistry only: 'v4' for Cell Ranger v8.0/v8.0.1 whitelist; 'v4_TRU' for Cell Ranger v9.0+ whitelist (default when unspecified)"
     emptydrops_seed: "Optional random seed for reproducible emptyDrops p-values (used only when counting_mode = sc_rna); leave unset for default nondeterministic behavior"

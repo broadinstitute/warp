@@ -24,11 +24,23 @@ for f in tasks/wdl/StarAlign.wdl tasks/wdl/CheckInputs.wdl \
 done
 ```
 
+## Testing a task fix locally
+
+womtool checks types, not behaviour. To show that a task fix works, run the task alone, before and after the change, on a few small inputs that reach each branch:
+
+```bash
+mkdir -p old && git show origin/develop:tasks/wdl/CheckInputs.wdl > old/CheckInputs.wdl
+miniwdl run old/CheckInputs.wdl --task checkOptimusInput -i case.json --dir runs/old/
+miniwdl run tasks/wdl/CheckInputs.wdl --task checkOptimusInput -i case.json --dir runs/new/
+```
+
+The input JSON uses the task's bare input names. For a WDL with relative imports, check out the old version with `git worktree add` instead of `git show`. miniwdl needs docker or podman; under rootless podman set `MINIWDL__FILE_IO__CHOWN=false`, or its post-task chown leaves `work/` owned by a subuid and every run fails with `PermissionError`. Put the before/after results in the PR description; a fix like this does not get a Plumbing test ([ci-tests.md → Test inputs](ci-tests.md#test-inputs)).
+
 ## Known cascade chains
 
 A starting point only; `scripts/validate_release.sh` is authoritative (see [Cascading version bumps](../AGENTS.md#cascading-version-bumps)).
 
-- `tasks/wdl/CheckInputs.wdl` → **Optimus** (`checkOptimusInput`) + its wrappers **Multiome**, **PairedTag**, **SlideTags**; **MultiSampleSmartSeq2SingleNucleus** (`checkInputArrays`); **SlideSeq** imports it but calls nothing (→ "no functional impact").
+- `tasks/wdl/CheckInputs.wdl` → **Optimus** (`checkOptimusInput`) + its wrappers **Multiome**, **PairedTag**, **SlideTags**; **MultiSampleSmartSeq2SingleNucleus** (`checkInputArrays`).
 - `tasks/wdl/StarAlign.wdl` → **Optimus**, **SlideSeq**, **Multiome**, **PairedTag**, **SlideTags**, **MultiSampleSmartSeq2SingleNucleus**.
 - `tasks/wdl/Metrics.wdl` → most Skylab-origin pipelines.
 
@@ -46,9 +58,9 @@ scripts/find_unused_wdl_imports.sh
 
 It skips `structs/` imports — WDL references struct types by bare name, so those legitimately have no `NS.` usage.
 
-**Removing a dead import from a pipeline or shared `tasks/wdl/` WDL is still a WDL change**, so it forces a patch bump + changelog (+ cascade for shared tasks) — see [Cascading version bumps](../AGENTS.md#cascading-version-bumps). Dead imports in `verification/**` are free to drop. So don't do a repo-wide sweep in one PR: clean the `verification/**` ones anytime, and fold each pipeline/task import removal into that pipeline's **next** real change so it shares an already-required bump. Known debt as of this writing (run the scan for the current list): `atac.wdl` (`Merge`), `UltimaGenomicsWholeGenomeGermline.wdl` (`InternalTasks`, `QC`, `UltimaGenomicsWholeGenomeGermlineAlignmentMarkDuplicates`, `UltimaGenomicsWholeGenomeGermlineQC`), `UltimaGenomicsWholeGenomeCramOnly.wdl` (`VariantDiscoverTasks`), `SlideSeq.wdl` (`OptimusInputChecks`), `tasks/wdl/SplitLargeReadGroup.wdl` (`Utils`).
+**Removing a dead import from a pipeline or shared `tasks/wdl/` WDL is still a WDL change**, so it forces a patch bump + changelog (+ cascade for shared tasks) — see [Cascading version bumps](../AGENTS.md#cascading-version-bumps). Dead imports in `verification/**` are free to drop. So don't do a repo-wide sweep in one PR: clean the `verification/**` ones anytime, and fold each pipeline/task import removal into that pipeline's **next** real change so it shares an already-required bump. Run the scan for the current list rather than keeping one here.
 
-**Future CI wiring (not done — deliberately):** the test system is currently flaky, so this stays a manual scan rather than a gate. When CI is trusted, add it as an **advisory** (non-blocking, `continue-on-error`) job first so it reports without failing PRs; promote to a blocking check only once the known debt above is cleared and the signal is proven quiet.
+**Future CI wiring (not done — deliberately):** the test system is currently flaky, so this stays a manual scan rather than a gate. When CI is trusted, add it as an **advisory** (non-blocking, `continue-on-error`) job first so it reports without failing PRs; promote to a blocking check only once the scan reports nothing and the signal is proven quiet.
 
 ## File naming
 
