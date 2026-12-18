@@ -143,6 +143,12 @@ task checkOptimusInput {
       echo "ERROR: Chemistry version must be 2, 3, or 4"
     fi
 
+    if [[ -z "${WHITELIST:-}" ]]
+    then
+      echo "ERROR: No whitelist selected for the requested chemistry inputs"
+      exit 1
+    fi
+
     if [[ ~{force_no_check} == "true" ]]
     then
        echo "force_no_check is set: Ignoring input checks"
