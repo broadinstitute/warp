@@ -21,7 +21,12 @@ keycheck() {  # keycheck <test JSON> <Test wrapper WDL>
   f=$(cd "$d" && python3 "$OLDPWD/scripts/firecloud_api/UpdateTestInputs.py" --inputs_json "$j" \
         --results_path gs://x --update_truth false --branch_name master \
         --dockstore_pipeline_name x 2>/dev/null) && [ -s "$d/$f" ] || { echo "rewrite failed: $1"; return 1; }
-  java -jar ~/womtool-90.jar validate "$2" -i "$d/$f" 2>&1 | grep 'Unexpected input' && return 1 || echo "keys OK: $1"
+  output=$(java -jar ~/womtool-90.jar validate "$2" -i "$d/$f" 2>&1) || { printf '%s\n' "$output"; return 1; }
+  if grep -q 'Unexpected input' <<< "$output"; then
+    printf '%s\n' "$output"
+    return 1
+  fi
+  echo "keys OK: $1"
 }
 keycheck pipelines/wdl/optimus/test_inputs/Plumbing/human_v3_example.json verification/test-wdls/TestOptimus.wdl
 ```
