@@ -70,7 +70,7 @@ workflow VerifySlideTags {
             truth_text_file = truth_library_metrics
     }
     
-    call VerifyTasks.CompareH5Files as CompareSpatialOutputH5 {
+    call CompareSpatialOutputH5 {
         input:
             test_h5  = test_spatial_output_h5,
             truth_h5 = truth_spatial_output_h5
@@ -94,6 +94,37 @@ workflow VerifySlideTags {
 		        truth_tar = truth_intermediates_file
     }
 
+}
+
+task CompareSpatialOutputH5 {
+  input {
+    File test_h5
+    File truth_h5
+  }
+
+  command <<<
+    set -e
+
+    apt update
+    apt install -y hdf5-tools
+
+    echo "Comparing every object except /metadata/downsampling exactly:"
+    h5diff -v --exclude-path /metadata/downsampling ~{test_h5} ~{truth_h5}
+
+    # spatial-count.jl builds the downsampling curve from an unseeded random sample, so it
+    # drifts between runs (up to 6.6e-5 relative observed); allow 1e-3 relative.
+    echo "Comparing /metadata/downsampling within 1e-3 relative:"
+    h5diff -v -p 0.001 ~{test_h5} ~{truth_h5} /metadata/downsampling /metadata/downsampling
+
+    echo "H5 files match."
+  >>>
+
+  runtime {
+    docker: "ubuntu:20.04"
+    disks: "local-disk 150 HDD"
+    memory: "80 GiB"
+    preemptible: 3
+  }
 }
 
 task CompareSlideTagsTarballContents {
