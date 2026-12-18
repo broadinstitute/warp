@@ -11,14 +11,22 @@ workflow Verifysnm3C {
         Array[File] test_name_sorted_bam_array
         Array[File] truth_name_sorted_bam_array
 
-        Array[File] test_unique_reads_cgn_extraction_allc_array
-        Array[File] truth_unique_reads_cgn_extraction_allc_array
 
-        Array[File] test_unique_reads_cgn_extraction_allc_extract_array
-        Array[File] truth_unique_reads_cgn_extraction_allc_extract_array
 
         Array[File] test_all_reads_3C_contacts_array
         Array[File] truth_all_reads_3C_contacts_array
+
+        Array[File] test_cz_array
+        Array[File] truth_cz_array
+
+        # the reference .cz the pipeline encoded against. mc_cov .cz files hold
+        # no coordinates, so the decode-on-mismatch diagnostic below needs it to
+        # turn either file back into ALLC
+        File reference_cz
+
+        # cytozip image, used to read .cz headers and decode files when a
+        # byte-comparison fails
+        String cytozip_docker
 
         Boolean? done
     }
@@ -38,21 +46,6 @@ workflow Verifysnm3C {
         }
    }
 
-    scatter (idx in range(length(truth_unique_reads_cgn_extraction_allc_array))){
-        call VerifyTasks.CompareCompressedTextFiles as Compare_unique_reads_cgn_extraction_allc_array {
-            input:
-                test_zip   = test_unique_reads_cgn_extraction_allc_array[idx],
-                truth_zip  = truth_unique_reads_cgn_extraction_allc_array[idx]
-        }
-    }
-
-    scatter (idx in range(length(truth_unique_reads_cgn_extraction_allc_extract_array))){
-        call VerifyTasks.CompareCompressedTextFiles as Compare_unique_reads_cgn_extraction_allc_extract_array {
-            input:
-                test_zip   = test_unique_reads_cgn_extraction_allc_extract_array[idx],
-                truth_zip  = truth_unique_reads_cgn_extraction_allc_extract_array[idx]
-        }
-    }
 
 scatter (idx in range(length(truth_all_reads_3C_contacts_array))){
         call VerifyTasks.CompareCompressedTextFiles as Compare_all_reads_3C_contacts_array {
@@ -64,5 +57,121 @@ scatter (idx in range(length(truth_all_reads_3C_contacts_array))){
 
     output {
         Boolean done = true
+    }
+
+    scatter (idx in range(length(truth_cz_array))){
+        call CompareCzFiles {
+            input:
+                test_cz  = test_cz_array[idx],
+                truth_cz = truth_cz_array[idx],
+                reference_cz = reference_cz,
+                docker   = cytozip_docker
+        }
+    }
+
+}
+
+# Byte-compares a per-cell .cz file against truth. The .cz format is
+# byte-reproducible for a given cytozip version, so an exact comparison is the
+# right default. A cytozip upgrade changes a few header bytes (the embedded
+# format version) while leaving the data untouched, which would otherwise look
+# like an unexplained failure -- so on mismatch this decodes both files back to
+# ALLC and reports whether the data actually changed or only the version stamp.
+task CompareCzFiles {
+
+    input {
+        File test_cz
+        File truth_cz
+        File reference_cz
+        String docker
+    }
+
+    # kept as one expression: a private declaration that references another
+    # private declaration is not reliably in scope when Cromwell evaluates the
+    # runtime block, and fails with "No suitable input for 'file_size'"
+    Int disk_size = ceil((size(test_cz, "GiB") + size(truth_cz, "GiB")) * 10 + size(reference_cz, "GiB") * 3) + 20
+
+    command <<<
+        set -uo pipefail
+
+        if cmp -s ~{test_cz} ~{truth_cz}; then
+            echo "Comparison succeeded: .cz files are byte-identical."
+            exit 0
+        fi
+
+        echo "Comparison failed: .cz files differ."
+
+        field_of() {
+            czip header -I "$1" 2>/dev/null | awk -v k="$2" '$1==k{print $3}'
+        }
+        tv=$(field_of ~{test_cz} version);  rv=$(field_of ~{truth_cz} version)
+        # in mc_cov mode the .cz header records the reference it was encoded
+        # against, which snm3C stamps as the reference_cz_uri the run declared,
+        # so the bytes differ if the two runs were pointed at different
+        # published references. Truth seeded before pipeline 5.0.0 instead holds
+        # a filesystem path, which differs from every URI and so always reports.
+        tg=$(field_of ~{test_cz} message);  rg=$(field_of ~{truth_cz} message)
+        echo "    cytozip format version -- test: ${tv:-unknown}  truth: ${rv:-unknown}"
+        if [ "$tg" != "$rg" ]; then
+            echo "    reference in header -- test: ${tg:-unknown}  truth: ${rg:-unknown}"
+        fi
+
+        # Decode both back to plain ALLC so the data can be compared
+        # independently of the container's version stamp. A failed decode has to
+        # stop the diagnosis here: this task runs without `set -e`, so an error
+        # from czip would otherwise fall through to the redirections below, leave
+        # two empty .tsv files, and compare them equal -- reporting DATA IS
+        # IDENTICAL about a pair that was never read. Each step is checked, and a
+        # decode that produces no rows counts as a failure.
+        decode() {  # <input .cz> <output .tsv>
+            czip to_bgzip -I "$1" -O "$2.gz" -r ~{reference_cz} --cov_col cov --allc_format > /dev/null 2>&1 \
+                && gzip -dc "$2.gz" > "$2" 2>/dev/null \
+                && [ -s "$2" ]
+        }
+        if ! decode ~{test_cz} test.allc.tsv; then
+            echo "    --> COULD NOT DECODE the test .cz against this reference; no data"
+            echo "        comparison was made. Check that reference_cz is the one these"
+            echo "        files were encoded against (czip header -I <file>.cz)."
+            exit 1
+        fi
+        if ! decode ~{truth_cz} truth.allc.tsv; then
+            echo "    --> COULD NOT DECODE the truth .cz against this reference; no data"
+            echo "        comparison was made. Truth may have been seeded against a"
+            echo "        different reference than this run used."
+            exit 1
+        fi
+
+        if cmp -s test.allc.tsv truth.allc.tsv; then
+            if [ "${tv:-x}" != "${rv:-y}" ]; then
+                echo "    --> DATA IS IDENTICAL; only the embedded version stamp changed (${rv} -> ${tv})."
+                echo "        This is an expected cytozip version bump. Re-seed truth with a"
+                echo "        workflow_dispatch run using updateTruth: true."
+            elif [ "$tg" != "$rg" ]; then
+                echo "    --> DATA IS IDENTICAL; only the reference recorded in the header"
+                echo "        differs. The run declared a different reference_cz_uri than the"
+                echo "        truth run did. Harmless, but re-seed truth to silence it."
+            else
+                echo "    --> DATA IS IDENTICAL but the bytes differ at the same format version"
+                echo "        and the same reference. This is unexpected; the .cz encoding may"
+                echo "        have changed."
+            fi
+        else
+            echo "    --> DATA DIFFERS. This is a real regression, not a version bump."
+            echo "        First differing ALLC records:"
+            diff truth.allc.tsv test.allc.tsv | head -10 | sed 's/^/        /'
+        fi
+        exit 1
+    >>>
+
+    runtime {
+        docker: docker
+        disks: "local-disk " + disk_size + " HDD"
+        cpu: 1
+        memory: "4 GiB"
+        preemptible: 3
+    }
+
+    output {
+        String done = read_string(stdout())
     }
 }
