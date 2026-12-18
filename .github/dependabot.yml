@@ -1,0 +1,20 @@
+# One [DEPENDABOT] PR a month bumps every package.json dependency, majors included, so security
+# fixes that only a major upgrade brings arrive there. Security updates ignore `schedule` and open
+# when an advisory lands; website-security puts each burst in one PR. Keep them on: version
+# updates never bump the yarn.lock-only packages most advisories hit.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/website"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "[DEPENDABOT]"
+    groups:
+      website-monthly:
+        patterns:
+          - "*"
+      website-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
