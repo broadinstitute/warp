@@ -56,8 +56,19 @@ workflow snm3C {
     # rewritten to a localized path.
     String reference_cz_uri = reference_cz
 
+    # Cromwell substitutes ~{} into the task script as text, before bash runs,
+    # so a URI interpolated into a double-quoted command or an unquoted heredoc
+    # is subject to bash expansion: an object name holding $(...) or backticks
+    # would be executed and the published location recorded as the result
+    # instead of the path. Object names may legally contain both. Handing the
+    # tasks a file keeps the value literal -- a localized path carries no
+    # metacharacters, and bash does not re-expand a variable's value.
+    File reference_cz_uri_file = write_lines([reference_cz_uri])
+
     # A non-URI value would record a location nobody else can fetch from, and
-    # would also mean the coercion above yielded a localized path.
+    # would also mean the coercion above yielded a localized path. This does not
+    # make the value shell-safe: ".+" matches a command substitution, and the
+    # task does not depend on this call, so it runs regardless.
     if (sub(reference_cz_uri, "^[a-zA-Z0-9+.-]+://.+$", "") != "") {
         call utils.ErrorWithMessage as ErrorMessageInvalidReferenceUri {
         input:
@@ -71,7 +82,7 @@ workflow snm3C {
     call ReferenceMetadata {
         input:
             reference_cz = reference_cz,
-            reference_cz_uri = reference_cz_uri,
+            reference_cz_uri_file = reference_cz_uri_file,
             genome_fa = genome_fa,
             plate_id = plate_id,
             pipeline_version = pipeline_version,
@@ -127,7 +138,7 @@ workflow snm3C {
                genome_fa = genome_fa,
                chromosome_sizes = chromosome_sizes,
                reference_cz = reference_cz,
-               reference_cz_uri = reference_cz_uri,
+               reference_cz_uri_file = reference_cz_uri_file,
                num_upstr_bases = num_upstr_bases,
                num_downstr_bases = num_downstr_bases,
                plate_id = plate_id,
@@ -810,8 +821,9 @@ task Merge_sort_analyze {
         # way allcools bam-to-allc took --chrom_size_path.
         File chromosome_sizes
         File reference_cz
-        # recorded in the header of every .cz written below
-        String reference_cz_uri
+        # Recorded in the header of every .cz written below. Passed as a file,
+        # not a String, so that bash cannot expand what it holds.
+        File reference_cz_uri_file
         Int num_upstr_bases
         Int num_downstr_bases
 
@@ -939,7 +951,10 @@ import sys
 import cytozip.bam as cz_bam
 from cytozip import Reader
 
-uri = "~{reference_cz_uri}"
+# read, not interpolated: the unquoted CODE delimiter means bash expands
+# this heredoc before python sees it
+with open("~{reference_cz_uri_file}") as _f:
+    uri = _f.read().strip()
 output = "${sample_id}.cz"
 
 _Writer = cz_bam.Writer
@@ -1214,7 +1229,9 @@ task Summary {
 task ReferenceMetadata {
     input {
         File reference_cz
-        String reference_cz_uri
+        # The published reference location. Passed as a file, not a String, so
+        # that bash cannot expand what it holds.
+        File reference_cz_uri_file
         File genome_fa
         String plate_id
         String pipeline_version
@@ -1233,6 +1250,8 @@ task ReferenceMetadata {
 
         out="~{plate_id}.cz_reference_metadata.txt"
 
+        # a variable's value is not re-expanded, so the URI stays literal
+        ref_uri=$(cat ~{reference_cz_uri_file})
         ref_md5=$(md5sum ~{reference_cz} | cut -d' ' -f1)
         ref_size=$(stat -c %s ~{reference_cz})
         # the cytozip that BUILT the reference, which need not be the one that
@@ -1264,7 +1283,7 @@ task ReferenceMetadata {
             echo "# still names the reference it was encoded against."
             echo "# built_by_cytozip is the reference's own header stamp, which encodes"
             echo "# 0.4.5 as \"0.45\"; read it against cytozip_version with that in mind."
-            echo "published_uri        ~{reference_cz_uri}"
+            echo "published_uri        ${ref_uri}"
             echo "reference_md5        ${ref_md5}"
             echo "size_bytes           ${ref_size}"
             echo "built_by_cytozip     ${ref_builder}"

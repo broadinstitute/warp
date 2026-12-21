@@ -68,10 +68,9 @@ workflow Testsnm3C {
     Array[String] pipeline_outputs = flatten([
                                     [ # File outputs
                                     snm3C.MappingSummary,
-                                    # copied so it travels with the .cz files, but
-                                    # deliberately not verified: it records the
-                                    # localized execution path of the reference,
-                                    # which differs on every run
+                                    # identifies the reference the .cz files
+                                    # cannot be read without; compared by
+                                    # Verifysnm3C.CompareReferenceMetadata
                                     snm3C.cz_reference_metadata,
                                     ],
                                     # Array[File] outputs
@@ -122,6 +121,13 @@ workflow Testsnm3C {
                 truth_path = truth_path
         }
 
+        call Utilities.GetValidationInputs as GetReferenceMetadata {
+          input:
+            input_file = snm3C.cz_reference_metadata,
+            results_path = results_path,
+            truth_path = truth_path
+        }
+
         call Utilities.GetValidationInputs as GetAllReads3CContactsArray {
             input:
                 input_files = snm3C.all_reads_3C_contacts_array,
@@ -139,6 +145,8 @@ workflow Testsnm3C {
                 test_all_reads_3C_contacts_array = GetAllReads3CContactsArray.results_files,
                 truth_cz_array = GetCzArray.truth_files,
                 test_cz_array = GetCzArray.results_files,
+                truth_cz_reference_metadata = GetReferenceMetadata.truth_file,
+                test_cz_reference_metadata = GetReferenceMetadata.results_file,
                 reference_cz = reference_cz,
                 cytozip_docker = "us.gcr.io/broad-gotc-prod/m3c-yap-hisat:2.7.0-2.2.1-1796843255@sha256:b3661c5b7a6d765f50829e06573f56f5debf9c331cb1bdaee0eec6802301f952",
                 done = CopyToTestResults.done

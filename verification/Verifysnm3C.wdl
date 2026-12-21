@@ -19,6 +19,9 @@ workflow Verifysnm3C {
         Array[File] test_cz_array
         Array[File] truth_cz_array
 
+        File test_cz_reference_metadata
+        File truth_cz_reference_metadata
+
         # the reference .cz the pipeline encoded against. mc_cov .cz files hold
         # no coordinates, so the decode-on-mismatch diagnostic below needs it to
         # turn either file back into ALLC
@@ -69,6 +72,80 @@ scatter (idx in range(length(truth_all_reads_3C_contacts_array))){
         }
     }
 
+    call CompareReferenceMetadata {
+        input:
+            test_metadata  = test_cz_reference_metadata,
+            truth_metadata = truth_cz_reference_metadata,
+            docker         = cytozip_docker
+    }
+
+}
+
+# Compares what cz_reference_metadata asserts about the reference -- the
+# identity fields and the per-chromosome cytosine counts -- rather than the file
+# as a whole, which is why this does not use VerifyTasks.CompareTextFiles.
+# Dropped from both sides: the explanatory prose, pipeline_version and
+# cytozip_version. Those move for reasons that say nothing about which reference
+# was used, and a comparison that fails on an ordinary version bump teaches
+# people to reseed truth without reading the diff -- the habit this output
+# exists to discourage. A cytozip upgrade already reports through the .cz
+# version stamp above, so leaving it out here avoids reporting it twice.
+task CompareReferenceMetadata {
+
+    input {
+        File test_metadata
+        File truth_metadata
+        String docker
+    }
+
+    command <<<
+        set -euo pipefail
+
+        facts() {  # <metadata file> <output file>
+            awk '/^#/           {next}
+                 /^[[:space:]]*$/ {next}
+                 $1=="pipeline_version" {next}
+                 $1=="cytozip_version"  {next}
+                                   {print}' "$1" > "$2"
+            [ -s "$2" ]
+        }
+
+        if ! facts ~{test_metadata} test.facts; then
+            echo "Comparison failed: the test cz_reference_metadata records no fields."
+            exit 1
+        fi
+        if ! facts ~{truth_metadata} truth.facts; then
+            echo "Comparison failed: the truth cz_reference_metadata records no fields."
+            exit 1
+        fi
+
+        if diff -u truth.facts test.facts > metadata.diff; then
+            echo "Comparison succeeded: cz_reference_metadata names the same reference."
+            exit 0
+        fi
+
+        echo "Comparison failed: cz_reference_metadata differs."
+        echo "    The .cz outputs cannot be read without the reference these fields"
+        echo "    name, so a difference here means this run encoded against a"
+        echo "    different reference than truth did, or against the same reference"
+        echo "    rebuilt. Check published_uri and reference_md5 first; a change in"
+        echo "    the per-chromosome counts means the cytosines themselves moved."
+        echo
+        sed 's/^/    /' metadata.diff
+        exit 1
+    >>>
+
+    runtime {
+        docker: docker
+        disks: "local-disk 20 HDD"
+        cpu: 1
+        memory: "2 GiB"
+        preemptible: 3
+    }
+
+    output {
+        String done = read_string(stdout())
+    }
 }
 
 # Byte-compares a per-cell .cz file against truth. The .cz format is
