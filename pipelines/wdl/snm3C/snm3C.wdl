@@ -923,10 +923,13 @@ task Merge_sort_analyze {
 
         # chroms restricts the pileup and the count tables to the contigs in
         # chromosome_sizes; without it they accumulate over every contig in
-        # genome_fa, alt and unplaced included. It also decides whether the
-        # lambda spike-in contig is counted, which fills the Lambda* columns of
-        # MappingSummary. count_fmt is cytozip's own default, passed explicitly
-        # because the one-byte mc/cov encoding is deliberate for per-cell data.
+        # genome_fa, alt and unplaced included. It must not name the chrL
+        # spike-in: cytozip piles chrL up for the Lambda* columns of
+        # MappingSummary on its own whenever genome_fa holds the contig, and
+        # listing it here additionally folds the unmethylated spike-in into the
+        # ordinary genomic mc/cov totals. count_fmt is cytozip's own default,
+        # passed explicitly because the one-byte mc/cov encoding is deliberate
+        # for per-cell data.
         start=$(date +%s)
         echo "Call bam_to_cz from deduped.bams"
 
@@ -973,12 +976,22 @@ CODE
         rm ~{cromwell_root_dir}/${sample_id}.hisat3n_dna.unique_aligned.bam
       }
 
+      # A worker runs under `set -e`, so it exits at the first failing command
+      # and never reaches its marker. Counting markers is what catches that: the
+      # bare `wait` below always returns 0, so the exit status of any worker it
+      # reaps is lost, and the bam and contact counts further down cannot stand
+      # in for it -- both of those files are written before bam_to_cz runs, so a
+      # cell whose conversion or header check failed still passes them and is
+      # simply missing from the .cz archive.
+      mkdir worker_done
+
       # run 4 instances of task in parallel
       for file in "${UNIQUE_BAMS[@]}"; do
         (
           echo "starting task $file.."
           task "$file"
           sleep $(( (RANDOM % 3) + 1))
+          touch "worker_done/$(basename "$file")"
         ) &
         # allow to execute up to 4 jobs in parallel
         if [[ $(jobs -r -p | wc -l) -ge 4 ]]; then
@@ -988,6 +1001,13 @@ CODE
 
       wait
       echo "Tasks all done."
+
+      done_count=$(find worker_done -maxdepth 1 -type f | wc -l)
+      if [ "$done_count" -ne "${#UNIQUE_BAMS[@]}" ]; then
+          echo "Error: $(( ${#UNIQUE_BAMS[@]} - done_count )) of ${#UNIQUE_BAMS[@]} cells did not finish; see the log above for the failing cell."
+          exit 1
+      fi
+
       du -h *
 
       ####################################
@@ -1252,12 +1272,21 @@ task ReferenceMetadata {
             echo
             echo "## Confirming you have the right reference"
             echo "#"
-            echo "# An mc_cov .cz holds one row per reference cytosine, so per-chromosome"
-            echo "# row counts must match. Compare the reference you fetched against any"
-            echo "# output cell -- both files you already hold:"
+            echo "# reference_md5 above is the identity check: md5sum the file you"
+            echo "# fetched and compare. A match settles it."
+            echo "#"
+            echo "# A mismatch does not on its own mean the content differs -- a reference"
+            echo "# rebuilt by a different cytozip version holds the same cytosines in a"
+            echo "# different byte layout. For that case compare per-chromosome cytosine"
+            echo "# counts, which an mc_cov .cz reproduces exactly:"
             echo "#"
             echo "#     czip summary -I <reference>.cz | awk '{print \$1, \$NF}'"
             echo "#     czip summary -I <any_cell>.cz  | awk '{print \$1, \$NF}'"
+            echo "#"
+            echo "# That is a structural check, not proof of identity: two references can"
+            echo "# carry equal counts at different positions or contexts, and a cell omits"
+            echo "# any chromosome it has no covered site on, so compare only the"
+            echo "# chromosomes the cell itself reports."
             echo "#"
             echo "# Primary-chromosome counts for the reference above:"
             czip summary -I ~{reference_cz} \

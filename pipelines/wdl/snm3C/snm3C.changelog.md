@@ -1,5 +1,5 @@
 # 5.0.0
-2026-12-09 (Date of Last Commit)
+2026-12-21 (Date of Last Commit)
 
 ### Breaking changes
 
@@ -8,7 +8,7 @@
 * Removed the Azure container registry prefix and restricted the cloud_provider input to "gcp"; WARP no longer runs snm3C on Azure, and the pipeline's images are now pinned by digest, which addresses a manifest in one registry and so could not resolve in another. The input is kept so existing configurations still submit, but "azure" now fails with a message instead of failing on image pull
 * Removed the compress_level input, which configured ALLC output compression and has no cytozip equivalent
 * Added a required reference_cz input, the .cz listing every cytosine position in genome_fa, supplied as a <scheme>://<path> URI; mc_cov mode stores only the mc and cov columns and recovers positions from this file, so the .cz outputs cannot be read or converted back to ALLC without it
-* Changed the cytozip conversion to restrict the pileup to the contigs listed in chromosome_sizes, which allcools bam-to-allc did through --chrom_size_path; the per-cell count tables, and therefore the mC fraction columns of MappingSummary, are now accumulated over that contig list rather than over every contig in genome_fa, and the Lambda columns carry values when the list includes the chrL spike-in contig
+* Changed the cytozip conversion to restrict the pileup to the contigs listed in chromosome_sizes, which allcools bam-to-allc did through --chrom_size_path; the per-cell count tables, and therefore the mC fraction columns of MappingSummary, are now accumulated over that contig list rather than over every contig in genome_fa; the Lambda columns are not affected by the list, because cytozip counts the chrL spike-in for them whenever genome_fa holds the contig
 * Changed the UniqueMappingRate, MultiMappingRate and OverallMappingRate columns of MappingSummary; the cemba_data revision in the new Docker image no longer adds the single-end mate count to the paired-end read total when computing the denominator, so these three rates increase, and all mapping rates are now reported to two decimal places instead of being rounded to whole numbers
 
 ### Additional changes
@@ -18,7 +18,8 @@
 * Changed the Summary task to call snm3c_summary with mc_format set to cz so that methylation metrics are read from the cytozip count files
 * Added eighteen Lambda context columns to MappingSummary, which the new cemba_data revision emits for the lambda spike-in; they are zero for references without a chrL contig
 * Changed the per-batch cytozip count archive to be named <plate_id>.<batch>.cz.count.tar.gz rather than <plate_id>.cz.count.tar.gz, so that the files in cz_count_tar_array no longer share one name and overwrite each other when a consumer copies them into a single destination
-* Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: the URI it can be fetched from, its md5, the cytozip version that built it, and its primary-chromosome cytosine counts, which an mc_cov .cz reproduces exactly and can therefore be checked against
+* Added a cz_reference_metadata output, a per-plate text file identifying the reference_cz the .cz files were encoded against: the URI it can be fetched from, its md5, the cytozip version that built it, and its primary-chromosome cytosine counts; the md5 identifies the file, and the counts are a structural cross-check for a reference that has been rebuilt and no longer matches byte for byte
+* Added a per-cell completion check to Merge_sort_analyze, which now fails the task when a cell does not finish; the task waits on its parallel workers with a bare wait, whose exit status is always zero, so a cell that failed after its name-sorted BAM and contact files were written passed the existing output counts and was silently dropped from the .cz archive
 * Added the reference's location to the header of every .cz output, so a .cz file separated from the rest of the run still names the reference it has to be decoded against; the record is informational, since czip to_bgzip takes the reference explicitly
 
 # 4.1.1

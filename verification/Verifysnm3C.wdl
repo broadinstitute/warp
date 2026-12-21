@@ -141,15 +141,28 @@ task CompareCzFiles {
             exit 1
         fi
 
+        # A differing header reference outranks a version bump: both files were
+        # decoded with the one reference_cz given to this task, so when their
+        # headers name different references an identical decode shows only that
+        # the stored mc/cov rows agree, not that the two references place those
+        # rows at the same coordinates.
         if cmp -s test.allc.tsv truth.allc.tsv; then
-            if [ "${tv:-x}" != "${rv:-y}" ]; then
+            if [ "$tg" != "$rg" ]; then
+                echo "    --> INCONCLUSIVE. The decoded records match, but the two files name"
+                echo "        different references in their headers and both were decoded with"
+                echo "        the single reference_cz given to this task. That shows the stored"
+                echo "        mc/cov rows agree; it does not show that the two references put"
+                echo "        those rows at the same coordinates, so it does not establish that"
+                echo "        the reference change is harmless. Compare the references"
+                echo "        themselves -- their md5s, as recorded in cz_reference_metadata,"
+                echo "        or failing that czip summary on each -- before re-seeding truth."
+                if [ "${tv:-x}" != "${rv:-y}" ]; then
+                    echo "        The cytozip format version also changed (${rv} -> ${tv})."
+                fi
+            elif [ "${tv:-x}" != "${rv:-y}" ]; then
                 echo "    --> DATA IS IDENTICAL; only the embedded version stamp changed (${rv} -> ${tv})."
                 echo "        This is an expected cytozip version bump. Re-seed truth with a"
                 echo "        workflow_dispatch run using updateTruth: true."
-            elif [ "$tg" != "$rg" ]; then
-                echo "    --> DATA IS IDENTICAL; only the reference recorded in the header"
-                echo "        differs. The run declared a different reference_cz_uri than the"
-                echo "        truth run did. Harmless, but re-seed truth to silence it."
             else
                 echo "    --> DATA IS IDENTICAL but the bytes differ at the same format version"
                 echo "        and the same reference. This is unexpected; the .cz encoding may"
