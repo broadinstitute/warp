@@ -167,6 +167,10 @@ workflows:
     subclass: WDL
     primaryDescriptorPath: /pipelines/wdl/mapmycells/MapMyCells.wdl
 
+  - name: MergeCovariates
+    subclass: WDL
+    primaryDescriptorPath: /all_of_us/rna_seq/prepare_QTL/MergeCovariates.wdl
+
   - name: MitochondriaMerge
     subclass: WDL
     primaryDescriptorPath: /all_of_us/mitochondria/merge/mitochondria_merge.wdl
@@ -213,6 +217,14 @@ workflows:
     subclass: WDL
     primaryDescriptorPath: /pipelines/wdl/peak_calling/PeakCalling.wdl
 
+
+  - name: prepare_eQTL
+    subclass: WDL
+    primaryDescriptorPath: /all_of_us/rna_seq/prepare_QTL/prepare_eQTL.wdl
+
+  - name: prepare_sQTL
+    subclass: WDL
+    primaryDescriptorPath: /all_of_us/rna_seq/prepare_QTL/prepare_sQTL.wdl
 
   - name: PrepareGenotypes
     subclass: WDL
@@ -318,6 +330,10 @@ workflows:
   - name: SusieR_Workflow
     subclass: WDL
     primaryDescriptorPath: /all_of_us/rna_seq/susieR_workflow.wdl
+
+  - name: tensor_cis_nominal
+    subclass: WDL
+    primaryDescriptorPath: /all_of_us/rna_seq/tensorQTL_cis_permutations/tensor_cis_nominal.wdl
 
   - name: tensorqtl_cis_permutations
     subclass: WDL
