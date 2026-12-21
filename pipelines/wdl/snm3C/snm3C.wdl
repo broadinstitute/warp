@@ -56,15 +56,6 @@ workflow snm3C {
     # rewritten to a localized path.
     String reference_cz_uri = reference_cz
 
-    # Cromwell substitutes ~{} into the task script as text, before bash runs,
-    # so a URI interpolated into a double-quoted command or an unquoted heredoc
-    # is subject to bash expansion: an object name holding $(...) or backticks
-    # would be executed and the published location recorded as the result
-    # instead of the path. Object names may legally contain both. Handing the
-    # tasks a file keeps the value literal -- a localized path carries no
-    # metacharacters, and bash does not re-expand a variable's value.
-    File reference_cz_uri_file = write_lines([reference_cz_uri])
-
     # A non-URI value would record a location nobody else can fetch from, and
     # would also mean the coercion above yielded a localized path. This does not
     # make the value shell-safe: ".+" matches a command substitution, and the
@@ -82,7 +73,7 @@ workflow snm3C {
     call ReferenceMetadata {
         input:
             reference_cz = reference_cz,
-            reference_cz_uri_file = reference_cz_uri_file,
+            reference_cz_uri = reference_cz_uri,
             genome_fa = genome_fa,
             plate_id = plate_id,
             pipeline_version = pipeline_version,
@@ -138,7 +129,7 @@ workflow snm3C {
                genome_fa = genome_fa,
                chromosome_sizes = chromosome_sizes,
                reference_cz = reference_cz,
-               reference_cz_uri_file = reference_cz_uri_file,
+               reference_cz_uri = reference_cz_uri,
                num_upstr_bases = num_upstr_bases,
                num_downstr_bases = num_downstr_bases,
                plate_id = plate_id,
@@ -821,9 +812,8 @@ task Merge_sort_analyze {
         # way allcools bam-to-allc took --chrom_size_path.
         File chromosome_sizes
         File reference_cz
-        # Recorded in the header of every .cz written below. Passed as a file,
-        # not a String, so that bash cannot expand what it holds.
-        File reference_cz_uri_file
+        # Recorded in the header of every .cz written below.
+        String reference_cz_uri
         Int num_upstr_bases
         Int num_downstr_bases
 
@@ -840,6 +830,20 @@ task Merge_sort_analyze {
       lscpu
 
       WORKING_DIR=`pwd`
+
+      # Cromwell substitutes WDL placeholders into this script as text before
+      # bash runs (do not write one literally in a comment -- it is still
+      # parsed), so a URI reaching bash as part of a command is subject to
+      # expansion: an
+      # object name holding $(...) or backticks would be executed and the
+      # recorded location would be the result rather than the path, and object
+      # names may legally contain both. A quoted heredoc delimiter stops bash
+      # expanding the body; it does not stop WDL interpolation, which has
+      # already happened. The body must stay unindented -- leading whitespace
+      # would become part of the value.
+cat <<'REFERENCE_URI' > "$WORKING_DIR/reference_cz_uri.txt"
+~{reference_cz_uri}
+REFERENCE_URI
 
       # unzip tars
       echo "Untar paired_end_unique_tar"
@@ -953,7 +957,7 @@ from cytozip import Reader
 
 # read, not interpolated: the unquoted CODE delimiter means bash expands
 # this heredoc before python sees it
-with open("~{reference_cz_uri_file}") as _f:
+with open("$WORKING_DIR/reference_cz_uri.txt") as _f:
     uri = _f.read().strip()
 output = "${sample_id}.cz"
 
@@ -1229,9 +1233,8 @@ task Summary {
 task ReferenceMetadata {
     input {
         File reference_cz
-        # The published reference location. Passed as a file, not a String, so
-        # that bash cannot expand what it holds.
-        File reference_cz_uri_file
+        # The published reference location.
+        String reference_cz_uri
         File genome_fa
         String plate_id
         String pipeline_version
@@ -1250,8 +1253,15 @@ task ReferenceMetadata {
 
         out="~{plate_id}.cz_reference_metadata.txt"
 
-        # a variable's value is not re-expanded, so the URI stays literal
-        ref_uri=$(cat ~{reference_cz_uri_file})
+        # A quoted heredoc delimiter stops bash expanding the body, so a URI
+        # holding $(...) or backticks is recorded as written rather than as the
+        # result of running it; WDL interpolation has already happened by then.
+        # The body must stay unindented. A variable's value is not re-expanded,
+        # so ref_uri stays literal from here on.
+cat <<'REFERENCE_URI' > reference_cz_uri.txt
+~{reference_cz_uri}
+REFERENCE_URI
+        ref_uri=$(cat reference_cz_uri.txt)
         ref_md5=$(md5sum ~{reference_cz} | cut -d' ' -f1)
         ref_size=$(stat -c %s ~{reference_cz})
         # the cytozip that BUILT the reference, which need not be the one that
