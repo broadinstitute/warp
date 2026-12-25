@@ -59,7 +59,7 @@ workflow MultiSampleSmartSeq2SingleNucleus {
   }
 
   # Version of this pipeline
-  String pipeline_version = "2.2.9"
+  String pipeline_version = "2.3.0"
 
   if (false) {
      String? none = "None"
