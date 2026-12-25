@@ -1,14 +1,19 @@
+# 4.0.1
+2026-12-17 (Date of Last Commit)
+
+* Updated the Optimus workflow to 9.3.1, which fixes its input checks: an invalid counting_mode or star_strand_mode now fails the run at the input check instead of being accepted, and force_no_check = true no longer fails the run. Runs with valid inputs are unaffected
+
 # 4.0.0
 2026-10-26 (Date of Last Commit)
 
-* Updated the ATAC workflow to 3.0.0 to add the optional `anchor_cell_calling` input
-* Added a required `atac_expected_cells` input (no default) and an optional `atac_anchor_cell_calling` input (default `false`), both passed to ATAC; when `atac_anchor_cell_calling` is `true`, ATAC cell calling is anchored to `atac_expected_cells` instead of letting SnapATAC2 estimate the cell count. Existing input JSONs must add `atac_expected_cells`
+* Updated the ATAC workflow to 3.0.0 to add the optional anchor_cell_calling input
+* Added a required atac_expected_cells input (no default) and an optional atac_anchor_cell_calling input (default false), both passed to ATAC; when atac_anchor_cell_calling is true, ATAC cell calling is anchored to atac_expected_cells instead of letting SnapATAC2 estimate the cell count. Existing input JSONs must add atac_expected_cells
 
 # 3.0.4
 2026-10-08 (Date of Last Commit)
 
-* Added optional `emptydrops_seed` input, passed to Optimus, that makes emptyDrops p-values reproducible when `counting_mode` = "sc_rna"; unset (the default) keeps the existing nondeterministic behavior. Default `sn_rna` runs are unaffected
-* Removed the unused `H5adUtils` import
+* Added optional emptydrops_seed input, passed to Optimus, that makes emptyDrops p-values reproducible when counting_mode = "sc_rna"; unset (the default) keeps the existing nondeterministic behavior. Default sn_rna runs are unaffected
+* Removed the unused H5adUtils import
 
 # 3.0.3
 2026-09-16 (Date of Last Commit)
@@ -18,7 +23,7 @@
 # 3.0.2
 2026-07-10 (Date of Last Commit)
 
-* Bumped for the shared `checkOptimusInput` change: an unspecified `tenx_chemistry_subversion` now defaults to the `v4_TRU` (Cell Ranger v9.0+) whitelist; affects v4 runs only
+* Bumped for the shared checkOptimusInput change: an unspecified tenx_chemistry_subversion now defaults to the v4_TRU (Cell Ranger v9.0+) whitelist; affects v4 runs only
 
 # 3.0.1
 2026-05-15 (Date of Last Commit)
@@ -28,7 +33,7 @@
 # 3.0.0
 2026-04-02 (Date of Last Commit)
 
-* Removed the `count_exons` input from the PairedTag workflow following its removal from Optimus v9.0.0. Default behavior is unchanged (the default was `false`).
+* Removed the count_exons input from the PairedTag workflow following its removal from Optimus v9.0.0. Default behavior is unchanged (the default was false).
 
 # 2.1.11
 2026-02-24 (Date of Last Commit)

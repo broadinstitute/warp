@@ -1,7 +1,12 @@
+# 2.0.5
+2026-12-17 (Date of Last Commit)
+
+* Updated the Optimus workflow to 9.3.1, which fixes its input checks: an invalid counting_mode or star_strand_mode now fails the run at the input check instead of being accepted, and force_no_check = true no longer fails the run. Runs with valid inputs are unaffected
+
 # 2.0.4
 2026-10-08 (Date of Last Commit)
 
-* Added optional `emptydrops_seed` input, passed to Optimus, that makes emptyDrops p-values reproducible when `counting_mode` = "sc_rna"; unset (the default) keeps the existing nondeterministic behavior. Default `sn_rna` runs are unaffected
+* Added optional emptydrops_seed input, passed to Optimus, that makes emptyDrops p-values reproducible when counting_mode = "sc_rna"; unset (the default) keeps the existing nondeterministic behavior. Default sn_rna runs are unaffected
 
 # 2.0.3
 2026-09-16 (Date of Last Commit)
@@ -11,7 +16,7 @@
 # 2.0.2
 2026-07-10 (Date of Last Commit)
 
-* Bumped for the shared `checkOptimusInput` change: an unspecified `tenx_chemistry_subversion` now defaults to the `v4_TRU` (Cell Ranger v9.0+) whitelist; affects v4 runs only
+* Bumped for the shared checkOptimusInput change: an unspecified tenx_chemistry_subversion now defaults to the v4_TRU (Cell Ranger v9.0+) whitelist; affects v4 runs only
 
 # 2.0.1
 2026-05-15 (Date of Last Commit)
@@ -21,7 +26,7 @@
 # 2.0.0
 2026-04-02 (Date of Last Commit)
 
-* Removed the `count_exons` input from the SlideTags workflow following its removal from Optimus v9.0.0. Default behavior is unchanged (the default was `false`).
+* Removed the count_exons input from the SlideTags workflow following its removal from Optimus v9.0.0. Default behavior is unchanged (the default was false).
 
 # 1.0.9
 2026-04-21 (Date of Last Commit)
